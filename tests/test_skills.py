@@ -2,6 +2,7 @@
 shipped into the container. No network: invoke's Context is faked."""
 import io
 import os
+import re
 import tarfile
 import types
 
@@ -124,9 +125,25 @@ def test_the_real_submodule_is_declared_and_provides_the_okf_skills(repo_root):
         text = f.read()
     assert "claude_sandbox/data/skills/open-knowledge-format" in text
     assert "https://github.com/open-knowledge-format/open-knowledge-format" in text
-    found = skills.find_skills(skills.SKILLS_DIR)
+    found = skills.find_skills(os.path.join(skills.SKILLS_DIR, "open-knowledge-format"))
     if found:   # CI checks out without submodules
         assert {"okf-generate", "okf-consume"} <= set(found)
+
+
+def test_ponytail_skills_are_vendored_with_their_upstream_ref_recorded(repo_root):
+    """Vendored (not a submodule): the six skills are in the tree, and the OKF
+    provenance concept names the pinned upstream commit."""
+    base = os.path.join(repo_root, "claude_sandbox", "data", "skills", "ponytail")
+    names = {"ponytail", "ponytail-audit", "ponytail-debt", "ponytail-gain",
+             "ponytail-help", "ponytail-review"}
+    assert names <= set(skills.find_skills(base))
+    with open(os.path.join(base, "references", "upstream.md")) as f:
+        ref = f.read()
+    assert re.search(r"ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10", ref)
+    assert "DietrichGebert/ponytail" in ref
+    assert os.path.isfile(os.path.join(base, "LICENSE"))
+    with open(os.path.join(repo_root, ".gitmodules")) as f:
+        assert "ponytail" not in f.read()
 
 
 def test_cli_stops_only_when_no_skill_is_available(monkeypatch, capsys):
