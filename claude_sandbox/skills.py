@@ -1,7 +1,9 @@
 """skills.py - Claude skills shipped to every session, kept as git submodules.
 
 Skills live as submodules under `data/skills/` (today: the Open Knowledge
-Format repo, whose `skills/` holds `okf-generate` and `okf-consume`). They are
+Format repo, whose `skills/` holds `okf-generate` and `okf-consume`, plus
+the six `ponytail*` skills, which are vendored copies, not a submodule; their
+upstream git ref is recorded as an OKF bundle in `data/skills/ponytail/`). They are
 cached and versioned by git but not vendored. On every launch the host runs
 `git submodule update --init` so they are present at the commit this repo
 pins (never upstream's moving branch: upstream changes, including skill
