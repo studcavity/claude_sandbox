@@ -2,8 +2,7 @@
 
 Runs Sandbox.launch, provision_key, clone, write_claude_md, session and
 teardown unmodified against real incus, for the GitHub backend and for
---local (whose bundle in, export and import then run for real too). Only GitHub is faked (`gh_api`, and the
-attestation check of the prek download), and
+--local (whose bundle in, export and import then run for real too). Only GitHub is faked (`gh_api`), and
 the clone is pointed at a local bare repo inside the container with a git
 `insteadOf` rule, so the real `git clone git@github.com:o/r.git` path runs
 without network access to GitHub or a real deploy key.
@@ -77,10 +76,6 @@ def box(tmp_path, monkeypatch, request):
             return {"id": 1}
         return None  # DELETE
     monkeypatch.setattr(bg, "gh_api", fake_gh)
-    # prek is installed in every sandbox and its download's attestation is
-    # checked with the host's logged-in `gh`, which CI (no GH_TOKEN) and a
-    # sandbox (old gh) don't have. That check is unit-tested; it is GitHub.
-    monkeypatch.setattr(sandbox.gh, "verify_attestation", lambda data, repo: None)
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", FAKE_TOKEN)
 
     sb = sandbox.Sandbox(args)

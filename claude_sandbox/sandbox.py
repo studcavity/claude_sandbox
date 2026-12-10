@@ -19,7 +19,6 @@ from claude_sandbox.container import volumes
 from claude_sandbox import paths
 from claude_sandbox.container.incus import Container
 from claude_sandbox.container.images import apply_deps
-from claude_sandbox.github import gh
 from claude_sandbox.util import log, sigint_to_child
 from claude_sandbox.backends.github import GitHubBackend
 from claude_sandbox.backends.local import LocalBackend
@@ -250,8 +249,8 @@ class Sandbox:
         if [b["name"] for b in deps["binaries"]] != before:
             self.deps_note += (
                 f"\nInstalled in every sandbox: `prek` "
-                f"{container_deps.PREK_VERSION} (/usr/local/bin; sha256 and "
-                "GitHub attestation verified). If the repo has a "
+                f"{container_deps.PREK_VERSION} (/usr/local/bin; sha256 "
+                "verified). If the repo has a "
                 f"`{PREK_CONFIG}`, `prek run --all-files` also runs as part "
                 "of the final check when you exit.")
         self.deps = deps
@@ -477,7 +476,7 @@ class Sandbox:
         so installers never see them.
         """
         if self.deps and not self.deps_baked:
-            apply_deps(self.box, self.deps, gh.verify_attestation)
+            apply_deps(self.box, self.deps)
 
     def has_prek(self):
         """Whether prek is among the deps installed in this sandbox."""
