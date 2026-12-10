@@ -128,7 +128,7 @@ class FakeGitHub:
 def world(monkeypatch, tmp_path):
     FakeContainer.instances = []
     gh = FakeGitHub("quirky-hopper")
-    ran, attested = [], []
+    ran = []
     monkeypatch.setattr(cs, "Container", FakeContainer)
     monkeypatch.setattr(sandbox, "Container", FakeContainer)
     for mod in (bg, sessions, github_land, github_gh):
@@ -139,18 +139,14 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "ensure_base_image", lambda *a, **k: "img")
     # prek is always a dep, so every launch asks for a deps image: none built
     monkeypatch.setattr(cs, "ensure_deps_image", lambda *a, **k: None)
-    # ... so prek is installed into the fake container: no network, and the
-    # attestation check is recorded rather than run
+    # ... so prek is installed into the fake container: no network
     monkeypatch.setattr(container_deps, "fetch", lambda *a, **k: b"tar")
     monkeypatch.setattr(container_deps, "extract_member", lambda d, m: b"bin")
-    monkeypatch.setattr(github_gh, "verify_attestation",
-                        lambda data, repo: attested.append(repo))
     monkeypatch.setattr(sandbox.Sandbox, "attach_volumes", lambda self: None)
     monkeypatch.setattr(cs.signal, "signal", lambda *a: None)
     monkeypatch.setattr(cs.subprocess, "run",
                         lambda cmd, **k: ran.append(cmd))
-    return types.SimpleNamespace(gh=gh, ran=ran, tmp=tmp_path,
-                                 attested=attested)
+    return types.SimpleNamespace(gh=gh, ran=ran, tmp=tmp_path)
 
 
 def argv(world, *extra):
@@ -161,8 +157,7 @@ def argv(world, *extra):
 
 def test_full_launch_runs_session_opens_pr_and_cleans_up(world, capsys):
     assert cs.main(argv(world)) == 0
-    # prek was installed in the (fake) container, after its attestation check
-    assert world.attested == ["j178/prek"]
+    # prek was installed in the (fake) container
     assert ("put_file", ("/usr/local/bin/prek", b"bin", "0755")) in \
         FakeContainer.instances[-1].calls
     # the interactive session actually started, in the clone
@@ -528,7 +523,6 @@ def local_world(monkeypatch, tmp_path):
     monkeypatch.setattr(cs, "ensure_deps_image", lambda *a, **k: None)
     monkeypatch.setattr(container_deps, "fetch", lambda *a, **k: b"tar")
     monkeypatch.setattr(container_deps, "extract_member", lambda d, m: b"bin")
-    monkeypatch.setattr(github_gh, "verify_attestation", lambda data, repo: None)
     monkeypatch.setattr(sandbox.Sandbox, "attach_volumes", lambda self: None)
     monkeypatch.setattr(cs.signal, "signal", lambda *a: None)
     real_run = sp.run

@@ -33,7 +33,7 @@ executed and do not affect caching. Scripts under `check:` are described in
 # prek, installed everywhere
 
 Every sandbox gets [prek](https://github.com/j178/prek) (pinned to v0.5.11 in
-`container/deps.py`: per-CPU URL, sha256 and `attest: j178/prek`) added to the
+`container/deps.py`: per-CPU URL and sha256) added to the
 binaries, even with no deps file or with `--no-deps`; a `prek` entry in the
 repo's own `binaries:` wins. It is baked into the cached image like any binary.
 If the clone has a `.pre-commit-config.yaml` at its root, the launcher also runs
@@ -42,9 +42,6 @@ downloads the one `SKILL.md` at the same tag, checks its pinned sha256 and
 copies it in, so the container needs no `gh` (a failure is only a note). Also
 `prek run --all-files` joins the [final check](final-check.md). To bump prek,
 change the version, both digests and the skill's digest together.
-
-**Host requirement:** the host's `gh` must be 2.90 or newer and logged in; the
-launcher uses it to attest the prek download (`gh attestation verify`).
 
 # Caching
 
@@ -117,10 +114,7 @@ and its default applies (for example `on_eror` leaves `on_error: fail`).
   launch.
 - The host downloads everything (https only, including redirects; no credentials
   in URLs; size caps; the GitHub token is never sent) and checks sha256 *before*
-  the bytes enter the container. Binaries must have a checksum, and may carry
-  `attest: owner/repo`: the host then runs `gh attestation verify` (host gh 2.90+,
-  logged in) on the bytes and aborts the build if it fails; it is never skipped
-  silently. Archive members are read in memory, never unpacked.
+  the bytes enter the container. Binaries must have a checksum. Archive members are read in memory, never unpacked.
 - Install runs *before* the SSH deploy key and Claude credentials exist in the
   container, so an installer cannot read them, and uses argv lists, never a
   shell string.

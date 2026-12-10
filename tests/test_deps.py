@@ -405,18 +405,6 @@ def test_downloads_show_in_summary():
 # --------------------------------------------------------------------------- #
 # prek, the default dependency
 # --------------------------------------------------------------------------- #
-def test_binary_attest_key_is_validated():
-    ok = d.parse(f"binaries: [{{name: t, url: 'https://x/t', sha256: {SHA}, "
-                 "attest: o/r}]")
-    assert ok["binaries"][0]["attest"] == "o/r"
-    assert d.parse(f"binaries: [{{name: t, url: 'https://x/t', sha256: {SHA}}}]"
-                   )["binaries"][0]["attest"] is None
-    for bad in ("'o/r; rm -rf ~'", "'--repo'", "'../x'", "7"):
-        with pytest.raises(DepsError, match="attest"):
-            d.parse(f"binaries: [{{name: t, url: 'https://x/t', sha256: {SHA}, "
-                    f"attest: {bad}}}]")
-
-
 @pytest.mark.parametrize("machine,triple", [
     ("x86_64", "x86_64-unknown-linux-gnu"),
     ("aarch64", "aarch64-unknown-linux-gnu"),
@@ -426,7 +414,7 @@ def test_prek_entry_is_pinned_per_cpu(machine, triple):
     assert e["url"] == ("https://github.com/j178/prek/releases/download/"
                         f"v0.5.11/prek-{triple}.tar.gz")
     assert e["archive_path"] == f"prek-{triple}/prek"
-    assert d.SHA_RE.match(e["sha256"]) and e["attest"] == "j178/prek"
+    assert d.SHA_RE.match(e["sha256"])
     # it must pass the same validation as a repo-written binaries entry
     parsed = d.parse(yaml.safe_dump({"binaries": [
         {k: v for k, v in e.items()}]}))
@@ -448,13 +436,6 @@ def test_with_prek_adds_it_once_and_keeps_the_repos_own():
     assert d.with_prek(merged, "x86_64")["binaries"] == merged["binaries"]
     own = d.parse(f"binaries: [{{name: prek, url: 'https://x/p', sha256: {SHA}}}]")
     assert d.with_prek(own, "x86_64")["binaries"] == own["binaries"]
-
-
-def test_the_attest_key_is_part_of_the_cache_key():
-    a = d.parse(f"binaries: [{{name: t, url: 'https://x/t', sha256: {SHA}}}]")
-    b = d.parse(f"binaries: [{{name: t, url: 'https://x/t', sha256: {SHA}, "
-                "attest: o/r}]")
-    assert d.cache_key(a) != d.cache_key(b)
 
 
 # --------------------------------------------------------------------------- #

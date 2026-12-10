@@ -85,7 +85,7 @@ def refresh_images(args):
         if box.deps:
             ensure_deps_image(args.cli, image, box.deps, args.max_age, False,
                               args.disk_size, hard_max_age_days=args.hard_max_age,
-                              refresh=True, verify=gh.verify_attestation)
+                              refresh=True)
     except (GitHubError, subprocess.CalledProcessError, RuntimeError, OSError) as e:
         log(f"error: image refresh failed: {e}")
         return 1
@@ -200,8 +200,7 @@ def _launch(args):
             if box.deps and not args.no_cache:
                 baked = ensure_deps_image(args.cli, image, box.deps,
                                           args.max_age, args.rebuild,
-                                          args.disk_size, verify=gh.verify_attestation,
-                                          **swr)
+                                          args.disk_size, **swr)
                 if baked:
                     image, box.deps_baked = baked, True
                     box.deps_note += ("\n(Preinstalled in a cached image; edits "
