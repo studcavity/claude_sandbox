@@ -167,9 +167,9 @@ def report_landing(results, session=None):
         results, session, color=sys.stderr.isatty()), file=sys.stderr)
 
 
-def report_provenance(outcomes):
+def report_provenance(outcomes, repo="OWNER/REPO"):
     """Print the exit summary of `sandbox/provenance` statuses (to stderr)."""
-    text = provenance.format_outcomes(outcomes)
+    text = provenance.format_outcomes(outcomes, repo, paths.ROOT)
     if text:
         print("\n" + text, file=sys.stderr)
 
@@ -193,7 +193,8 @@ def land_and_report(args, session=None, open_prs=True):
                    f"{sessions.branch_prefix(session)}" if session else ""))
     if landed and not args.no_provenance:
         try:
-            report_provenance(provenance.post_session(args.repo, landed))
+            report_provenance(provenance.post_session(args.repo, landed),
+                              args.repo)
         except Exception as e:
             log(f"warning: couldn't post {provenance.CONTEXT} "
                 f"for {who}: {e}")

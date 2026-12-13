@@ -39,7 +39,7 @@ without one. With `rulesets/require-sandbox-provenance.json` applied, the merge
 stays blocked until you re-check:
 
 ```
-./venv/bin/python -m claude_sandbox.provenance OWNER/REPO --pr N
+cd /path/to/claude_sandbox && ./venv/bin/python -m claude_sandbox.provenance OWNER/REPO --pr N
 ```
 
 Fixes: drop or re-sign foreign commits, or
