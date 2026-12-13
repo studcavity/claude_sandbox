@@ -42,6 +42,7 @@ import collections
 import hashlib
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -394,15 +395,23 @@ def post_session(repo, landed, api=None, client=None, root=None, poster=None):
     return out
 
 
-def format_outcomes(outcomes):
+def recheck_command(repo, pr, root):
+    """Copy-paste command that works from any shell: the launcher's own venv
+    python, run from the checkout (`-m` needs it as cwd)."""
+    return (f"cd {shlex.quote(root)} && ./venv/bin/python -m "
+            f"claude_sandbox.provenance {shlex.quote(repo)} --pr {pr}")
+
+
+def format_outcomes(outcomes, repo="OWNER/REPO", root="."):
     if not outcomes:
         return ""
     lines = [f"{CONTEXT} status"]
     for o in outcomes:
         lines.append(f"  #{o.pr}: {o.state}" + (f" ({o.detail})" if o.detail else ""))
         if o.state != "success":
-            lines.append("     re-check after fixing: python provenance.py "
-                         f"OWNER/REPO --pr {o.pr}")
+            cmd = recheck_command(repo, o.pr, root)
+            lines.append(f"     re-check after fixing: {cmd}")
+            lines.append(f'     or break glass:        {cmd} --override "REASON"')
     return "\n".join(lines)
 
 
