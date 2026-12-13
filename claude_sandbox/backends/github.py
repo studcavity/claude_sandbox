@@ -169,7 +169,7 @@ def report_landing(results, session=None):
 
 def report_provenance(outcomes, repo="OWNER/REPO"):
     """Print the exit summary of `sandbox/provenance` statuses (to stderr)."""
-    text = provenance.format_outcomes(outcomes, repo, paths.ROOT)
+    text = provenance.format_outcomes(outcomes, repo)
     if text:
         print("\n" + text, file=sys.stderr)
 
