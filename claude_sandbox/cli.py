@@ -6,6 +6,7 @@ import subprocess
 import signal
 import sys
 from claude_sandbox import paths
+from claude_sandbox import repo_config
 from claude_sandbox import timing
 from claude_sandbox import update
 from claude_sandbox.backends import github as backends_github
@@ -93,6 +94,30 @@ def refresh_images(args):
     return 0
 
 
+def open_store(parser, args):
+    """Attach this repo's config store as `args.store`: saved flags fill in
+    what the command line left at its default, and the flags in force are
+    saved back (see repo_config). Nothing happens without a repo, or with
+    --no-saved-config."""
+    key = repo_config.key_of(args)
+    if not key or args.no_saved_config or args.refresh_images \
+            or args.land_all:
+        args.store = None
+        return
+    store = repo_config.Store(key)
+    if args.forget_config:
+        store.forget()
+        log(f"forgot everything saved for {key}")
+    flags = repo_config.apply_saved(parser, args, store.flags())
+    if flags != store.flags():
+        store.remember_flags(flags)
+        store.save()
+        log(f"saved flags for {key}: {flags} ({store.path})")
+    elif flags:
+        log(f"using saved flags for {key}: {flags}")
+    args.store = store
+
+
 def main(argv=None):
     p = options.build_parser()
     args = p.parse_args(argv)
@@ -102,6 +127,10 @@ def main(argv=None):
         p.error(str(e))
     if not os.path.isfile(args.claude_md):
         p.error(f"--claude-md: no such file: {args.claude_md}")
+    try:
+        open_store(p, args)
+    except ValueError as e:
+        p.error(str(e))
 
     timings = None
     if args.timings or args.timings_json:

@@ -53,6 +53,7 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 | `provenance.py` | per-session commit-signing keys (public half kept on the host) and the `sandbox/provenance` status |
 | `skills.py` | Claude skills shipped to every session, kept as git submodules under `data/skills/` (checked out at the pinned commit on each launch; the launch stops only if that fails and none are checked out) and copied into the container's `~/.claude/skills/` |
 | `claude_config.py` | pre-answers Claude Code's first-run dialogs (theme, onboarding, API key, trust for repos you own) |
+| `repo_config.py` | the per-repo store on the host (saved flags, remembered prompt answers, local deps/host files); a leaf module |
 | `timing.py` | `--timings`: stages and call counts |
 | `util.py` | logging, subprocess and signal helpers |
 | `backends/base.py` | `Backend`: the parts of a launch that depend on where the code comes from (credential, clone, CLAUDE.md access text, landing) |

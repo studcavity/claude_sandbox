@@ -125,3 +125,11 @@ def no_real_prefetch(monkeypatch, request):
     if request.module.__name__ != "test_prefetch":
         from claude_sandbox.github import gh as gh
         monkeypatch.setattr(gh, "PREFETCH_ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
+def no_real_config_store(monkeypatch, tmp_path_factory):
+    """main() saves flags per repo; never let a unit test write ~/.config."""
+    from claude_sandbox import repo_config
+    monkeypatch.setattr(repo_config, "ROOT",
+                        str(tmp_path_factory.mktemp("repo_config")))

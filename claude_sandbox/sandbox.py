@@ -9,6 +9,7 @@ import subprocess
 import sys
 from claude_sandbox import claude_config
 from claude_sandbox import provenance
+from claude_sandbox import repo_config
 from claude_sandbox import sessions
 from claude_sandbox import timing
 from claude_sandbox.container import deps as container_deps
@@ -131,6 +132,7 @@ class Sandbox:
         self.args = args
         self.cli = args.cli
         self.backend = backend or make_backend(args)
+        self.store = repo_config.of(args)
         # The container name doubles as the session id (key title, branches).
         # Never reuse a name whose signing key is recorded for this repo: the
         # new key would vouch for the old session's branches.
@@ -232,7 +234,7 @@ class Sandbox:
         if req is None:
             return False
         if getattr(a, "allow_nesting", False) or (
-                sys.stdin.isatty() and ask_nesting(req)):
+                sys.stdin.isatty() and self.store.ask("nesting", ask_nesting, req)):
             a.nesting, self.nesting_source = True, "repo"
             log("nesting: granted (requested by the repo)")
             return True
@@ -282,7 +284,13 @@ class Sandbox:
         if self.args.no_deps:
             self.deps_note = f"Skipped (`--no-deps`): `{f}` was not applied."
             return None
-        raw = self.backend.read_file(f)
+        raw = self.store.read_file(f)
+        saved = raw is not None
+        if saved:
+            log(f"{f}: using your saved copy in {self.store.dir} "
+                "(the repo's own file, if any, is ignored)")
+        else:
+            raw = self.backend.read_file(f)
         if raw is None:
             self.deps_note = f"This repo has no `{f}`, so nothing extra was installed."
             return None
@@ -290,7 +298,9 @@ class Sandbox:
         for w in deps["warnings"]:
             log(f"warning: {f}: {w}")
         lines = container_deps.summary(deps)
-        self.deps_note = (f"Installed from `{f}`:\n"
+        self.deps_note = (f"Installed from `{f}`"
+                          + (" (the host user's own copy, not the repo's)"
+                             if saved else "") + ":\n"
                           + "\n".join(f"  - {l}" for l in lines)
                           if lines else f"`{f}` is present but empty.")
         if deps["warnings"]:
@@ -332,7 +342,9 @@ class Sandbox:
             raise RuntimeError(f"USB allowlist: {e}") from None
         self.usb_devices = host.resolve_usb(
             requests, a.usb, allow, self.backend.key_repo,
-            ask=ask_usb if sys.stdin.isatty() else None)
+            ask=(lambda r: self.store.ask(
+                f"usb:{r['vendor_id']}:{r['product_id']}", ask_usb, r))
+            if sys.stdin.isatty() else None)
         for d in self.usb_devices:
             log(f"usb: {d['vendor_id']}:{d['product_id']} "
                 f"{'will be attached' if d['approved'] else 'NOT attached (not approved)'}"
@@ -353,7 +365,9 @@ class Sandbox:
         requests = self.host_config()["mounts"]
         granted, declined, skipped = mounts.resolve_requests(
             requests, a.mount, a.allow_mounts,
-            ask_mount if sys.stdin.isatty() else None)
+            (lambda m, d: self.store.ask(
+                f"mount:{m.source}:{m.path}:{m.mode}", ask_mount, m, d))
+            if sys.stdin.isatty() else None)
         for src, why in skipped:
             log(f"mount request {src!r} ignored: {why}")
         self.bind_mounts, self.declined_mounts = granted, declined
@@ -363,7 +377,9 @@ class Sandbox:
         """The parsed claude_sandbox_host.yaml (empty when absent), read and
         validated once per launch; ignored unknown keys are logged here."""
         if self._host_cfg is None:
-            raw = self.backend.read_file(host.HOST_FILE)
+            raw = self.store.read_file(host.HOST_FILE)
+            if raw is None:
+                raw = self.backend.read_file(host.HOST_FILE)
             self._host_cfg = host.parse(raw if raw is not None else "")
             for w in self._host_cfg["warnings"]:
                 log(f"warning: {host.HOST_FILE}: {w}")
@@ -396,7 +412,11 @@ class Sandbox:
             raise RuntimeError("a `downloads:` name is reused by a host `files:` entry")
         granted, self.declined_files = deps_files.resolve(
             entries, getattr(a, "allow_files", False),
-            ask_file if sys.stdin.isatty() else None)
+            (lambda e: self.store.ask(
+                "file:" + repo_config.digest(
+                    e["name"], e["host_path"], e["dest"], e["mode"],
+                    e["sha256"]), ask_file, e))
+            if sys.stdin.isatty() else None)
         for e in self.declined_files:
             log(f"file {e['name']} (host path {e['host_path']!r}) not "
                 "approved: skipped")

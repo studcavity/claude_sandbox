@@ -301,6 +301,13 @@ def build_parser():
     p.add_argument("--no-files", action="store_true",
                    help="ignore the repo's host `files:` requests (the deps "
                         "file's `downloads:` still apply; --no-deps skips those)")
+    p.add_argument("--no-saved-config", action="store_true",
+                   help="ignore this repo's saved flags, answers and deps/host "
+                        "files for this launch, and save nothing")
+    p.add_argument("--forget-config", action="store_true",
+                   help="delete everything saved for this repo (flags, "
+                        "remembered answers, local deps/host files), then "
+                        "launch as if it had never been run")
     p.add_argument("--claude-md", metavar="PATH",
                    default=os.path.join(paths.DATA, "sandbox_CLAUDE.md"),
                    help="template for ~/.claude/CLAUDE.md in the sandbox "
