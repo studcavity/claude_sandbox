@@ -395,21 +395,21 @@ def post_session(repo, landed, api=None, client=None, root=None, poster=None):
     return out
 
 
-def recheck_command(repo, pr, root):
-    """Copy-paste command that works from any shell: the launcher's own venv
-    python, run from the checkout (`-m` needs it as cwd)."""
-    return (f"cd {shlex.quote(root)} && ./venv/bin/python -m "
-            f"claude_sandbox.provenance {shlex.quote(repo)} --pr {pr}")
+def recheck_command(repo, pr):
+    """Copy-paste command, run from the checkout, using the launcher's own
+    venv python so the venv needn't be activated."""
+    return (f"./venv/bin/python -m claude_sandbox.provenance "
+            f"{shlex.quote(repo)} --pr {pr}")
 
 
-def format_outcomes(outcomes, repo="OWNER/REPO", root="."):
+def format_outcomes(outcomes, repo="OWNER/REPO"):
     if not outcomes:
         return ""
     lines = [f"{CONTEXT} status"]
     for o in outcomes:
         lines.append(f"  #{o.pr}: {o.state}" + (f" ({o.detail})" if o.detail else ""))
         if o.state != "success":
-            cmd = recheck_command(repo, o.pr, root)
+            cmd = recheck_command(repo, o.pr)
             lines.append(f"     re-check after fixing: {cmd}")
             lines.append(f'     or break glass:        {cmd} --override "REASON"')
     return "\n".join(lines)

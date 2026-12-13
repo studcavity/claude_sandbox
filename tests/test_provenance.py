@@ -357,9 +357,9 @@ def test_post_session_reports_each_pr_and_survives_failures():
     out = sp.post_session("o/r", landed, poster=poster)
     assert out == [sp.Outcome(1, "success", "ok"),
                    sp.Outcome(2, "failed", "head moved")]
-    text = sp.format_outcomes(out, "o/r", "/my proj")
+    text = sp.format_outcomes(out, "o/r")
     assert "#1: success" in text and "--pr 2" in text and "--pr 1" not in text
-    assert ("cd '/my proj' && ./venv/bin/python -m claude_sandbox.provenance "
+    assert ("./venv/bin/python -m claude_sandbox.provenance "
             "o/r --pr 2 --override \"REASON\"") in text
 
 
