@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-LEAVES = {"paths", "timing", "util", "portable"}
+LEAVES = {"paths", "timing", "util", "portable", "repo_config"}
 # group -> the groups it may import (besides itself). Anything not listed here
 # is free to import anything below it; these are the ones with a boundary.
 ALLOWED = {
