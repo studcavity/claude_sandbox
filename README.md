@@ -60,6 +60,7 @@ Details: [Getting started](docs/host/guides/getting-started.md).
 
 **Configure a repo for it**
 - [`claude_sandbox_deps.yaml`](docs/host/reference/repo-deps-file.md): tools installed before a session
+- [The per-repo config store](docs/host/reference/repo-config-store.md): remembered flags and answers, deps/host files kept outside the repo
 - [The final check](docs/host/reference/final-check.md): what runs when you exit
 - [The session's CLAUDE.md](docs/host/reference/sandbox-claude-md.md)
 
