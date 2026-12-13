@@ -1,0 +1,45 @@
+---
+type: Reference
+title: "The per-repo config store"
+description: "What the launcher remembers for each repo on the host: flags, prompt answers, and deps/host files kept outside the repo."
+tags: [config, deps, prompts]
+generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-12-13T00:00:00Z" }
+---
+
+# The per-repo config store
+
+Each repo (`owner/name`, or the resolved path with `--local`) gets a directory
+on the host: `~/.config/claude_sandbox/repos/<name>-<hash>/` (under
+`$XDG_CONFIG_HOME` when set). Only you write it; the repo never sees it.
+
+| file | what it is |
+| --- | --- |
+| `config.json` | remembered flags and remembered prompt answers |
+| `claude_sandbox_deps.yaml` | optional; used **instead of** the repo's own file |
+| `claude_sandbox_host.yaml` | optional; ditto (requests still need your approval) |
+
+The last two are for repos you don't want to put those files in. Drop the file
+in the directory; it is validated exactly like a repo's, and the session is
+told it came from the host user.
+
+## Remembered flags
+Flags that enable or decline something are saved when you pass them and applied
+on later launches, unless you pass a different value: `--nesting`, `--mount`,
+`--usb`, `--allow-*`, `--no-*` (mounts, usb, files, deps, pr, final-check,
+provenance, prompts), `--tmux`, `--read-only`, `--image`, `--model`,
+`--disk-size`, `--volume-size`. List flags (`--mount`, `--usb`) accumulate.
+One-offs (`--name`, `--shell`, `--rebuild`, `--timings`, ...) are never saved.
+A saved mount whose directory is gone is dropped with a warning.
+
+## Remembered answers
+Yes/no answers to the launch prompts (nesting, USB, mounts, host files,
+branch protection, rulesets, Actions hardening) are saved. Each is keyed by
+*what was approved* (a mount's paths and mode, a file's hash, a ruleset's
+effects), so if the repo changes its request you are asked again. Not
+remembered: the held-PR, resume and update prompts, which are about one event.
+
+## Control
+- `--no-saved-config`: ignore the store for this launch and write nothing.
+- `--forget-config`: delete the repo's store (flags, answers, files), then launch.
+- To change one answer, edit `config.json`. A corrupt file stops the launch
+  rather than silently resetting.

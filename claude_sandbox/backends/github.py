@@ -17,6 +17,7 @@ import sys
 
 from claude_sandbox import claude_config
 from claude_sandbox import provenance
+from claude_sandbox import repo_config
 from claude_sandbox import sessions
 from claude_sandbox.container import deps
 from claude_sandbox.container import host
@@ -341,7 +342,9 @@ class GitHubBackend(Backend):
         a = self.args
         ask = None
         if not a.no_hardening_prompt and sys.stdin.isatty():
-            ask = lambda cond: ask_hardening(a.repo, cond)  # noqa: E731
+            ask = lambda cond: repo_config.of(a).ask(  # noqa: E731
+                "hardening:" + hardening.describe_fix(cond.fix),
+                ask_hardening, a.repo, cond)
         try:
             found, notes = hardening.harden(a.repo, gh_api, ask)
         except (GitHubError, OSError, ValueError) as e:
@@ -385,11 +388,14 @@ class GitHubBackend(Backend):
             log(f"ruleset {ruleset['name']!r} already exists but doesn't "
                 "require PRs on the default branch; fix it in Settings -> Rules")
             return "unprotected", []
-        if not ask_protect(a.repo, branch, protect.describe(ruleset,
-                                                                    branch)):
+        store = repo_config.of(a)
+        if not store.ask(f"protect:{branch}", ask_protect, a.repo, branch,
+                         protect.describe(ruleset, branch)):
             return "unprotected", []
         checks = protect.offerable_checks(a.repo, branch)
-        if checks and not ask_checks(branch, checks):
+        if checks and not store.ask(
+                "checks:" + repo_config.digest(branch, *checks),
+                ask_checks, branch, checks):
             checks = []
         protect.apply_ruleset(
             a.repo, protect.with_checks(ruleset, checks))
@@ -404,8 +410,11 @@ class GitHubBackend(Backend):
         a = self.args
         checks = set()
         for rs in todo:
-            if not ask_ruleset(a.repo, rs["name"],
-                               protect.describe_rules(rs, branch)):
+            effects = protect.describe_rules(rs, branch)
+            # keyed by what it would do: a changed ruleset is asked again
+            if not repo_config.of(a).ask(
+                    "ruleset:" + repo_config.digest(rs["name"], *effects),
+                    ask_ruleset, a.repo, rs["name"], effects):
                 continue
             protect.apply_ruleset(a.repo, rs)
             checks.update(protect.required_checks(rs))

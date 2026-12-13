@@ -692,3 +692,54 @@ def test_session_is_told_it_can_nest(monkeypatch, make_args):
     assert "repo's `nesting:` request" in box.deps_note
     assert "nesting.md" in box.deps_note and "incus" in box.deps_note
     assert "incus" in box.deps["apt"]
+
+
+# --- the per-repo config store ----------------------------------------------- #
+def test_nesting_answer_is_remembered_per_repo(monkeypatch, make_args, tmp_path):
+    from claude_sandbox.repo_config import Store
+    monkeypatch.setattr(sandbox.sys, "stdin", _Tty())
+    asked = []
+    monkeypatch.setattr(sandbox, "ask_nesting",
+                        lambda r: asked.append(1) or True)
+    store = Store("o/r", root=str(tmp_path))
+    box = _nesting_box(monkeypatch, make_args, REQ, store=store)
+    assert box.resolve_nesting() is True
+    box = _nesting_box(monkeypatch, make_args, REQ,
+                       store=Store("o/r", root=str(tmp_path)))
+    assert box.resolve_nesting() is True
+    assert asked == [1]                                  # second launch: no prompt
+    other = _nesting_box(monkeypatch, make_args, REQ,
+                         store=Store("o/other", root=str(tmp_path)))
+    assert other.resolve_nesting() is True and asked == [1, 1]  # own store
+
+
+def test_a_changed_mount_request_is_asked_again(monkeypatch, make_args, tmp_path):
+    from claude_sandbox.repo_config import Store
+    monkeypatch.setattr(sandbox.sys, "stdin", _Tty())
+    asked = []
+    monkeypatch.setattr(sandbox, "ask_mount",
+                        lambda m, d: asked.append(m.mode) or True)
+    d = tmp_path / "ds"
+    d.mkdir()
+    for mode in ("ro", "ro", "rw"):
+        box = sandbox.Sandbox(make_args(
+            repo="o/r", store=Store("o/r", root=str(tmp_path / "s"))))
+        monkeypatch.setattr(box.backend, "read_file", lambda p, mode=mode: (
+            f"mounts:\n  - {{source: {d}, path: /mnt/ds, mode: {mode}, "
+            "description: Data}\n").encode())
+        box.resolve_mounts()
+    assert asked == ["ro", "rw"]
+
+
+def test_saved_deps_file_replaces_the_repos(monkeypatch, make_args, tmp_path):
+    import os
+    from claude_sandbox.repo_config import Store
+    store = Store("o/r", root=str(tmp_path))
+    os.makedirs(store.dir)
+    with open(os.path.join(store.dir, "claude_sandbox_deps.yaml"), "w") as f:
+        f.write("apt:\n  - jq\n")
+    box = sandbox.Sandbox(make_args(repo="o/r", store=store))
+    monkeypatch.setattr(box.backend, "read_file",
+                        lambda p: pytest.fail("the repo's file was read"))
+    deps = box.load_deps()
+    assert "jq" in deps["apt"] and "host user's own copy" in box.deps_note
