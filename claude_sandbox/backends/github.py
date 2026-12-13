@@ -451,7 +451,7 @@ class GitHubBackend(Backend):
             return HOME
         repo_dir = repo_workdir(self.args.repo)
         log(f"cloning {self.args.repo}")
-        box.user(f"git clone git@github.com:{self.args.repo}.git "
+        box.user(f"git clone --depth 1 git@github.com:{self.args.repo}.git "
                  f"{shlex.quote(repo_dir)}")
         if not self.args.read_only:
             # Never work on the default branch: concurrent sessions each get
