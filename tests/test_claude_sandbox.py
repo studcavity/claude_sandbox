@@ -1710,3 +1710,14 @@ def test_github_populate_clones_shallow(make_args, monkeypatch, fake_box):
     be.populate(fake_box, "s1")
     clone = fake_box.calls[0][1]
     assert clone.startswith("git clone --depth 1 git@github.com:me/p.git ")
+
+
+def test_github_populate_maps_the_sessions_branches_to_tracking_refs(
+        make_args, fake_box):
+    """A --depth clone is single-branch: without this, a pushed session branch
+    has no origin/sbx/... ref and mergecheck reports it as never pushed."""
+    be = bg.GitHubBackend(make_args(repo="me/p"))
+    be.populate(fake_box, "s1")
+    cmd = fake_box.calls[1][1]
+    assert "config --add remote.origin.fetch" in cmd
+    assert "+refs/heads/sbx/s1/*:refs/remotes/origin/sbx/s1/*" in cmd

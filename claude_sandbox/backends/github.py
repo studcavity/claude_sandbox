@@ -455,6 +455,14 @@ class GitHubBackend(Backend):
         box.user(f"git clone --depth 1 git@github.com:{self.args.repo}.git "
                  f"{shlex.quote(repo_dir)}")
         if not self.args.read_only:
+            # --depth implies --single-branch (the refspec maps only the default
+            # branch), so pushing sbx/<session>/* would leave no remote-tracking
+            # ref and the final check would call every pushed branch "never
+            # pushed". Map this session's own namespace too.
+            prefix = sessions.branch_prefix(session_id)
+            box.user(f"git -C {shlex.quote(repo_dir)} config --add "
+                     "remote.origin.fetch " + shlex.quote(
+                         f"+refs/heads/{prefix}*:refs/remotes/origin/{prefix}*"))
             # Never work on the default branch: concurrent sessions each get
             # their own branch under sbx/<session>/ and land through PRs.
             box.user(f"git -C {shlex.quote(repo_dir)} checkout -q -b "
