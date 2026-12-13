@@ -1703,3 +1703,10 @@ def test_a_failing_prek_check_resumes_the_session(checking):
     checking.monkeypatch.setattr(resume, "ask_resume", lambda names: True)
     prompt = checking.box.final_check("/w")
     assert "ruff....Failed" in prompt and "prek run --all-files" in prompt
+
+
+def test_github_populate_clones_shallow(make_args, monkeypatch, fake_box):
+    be = bg.GitHubBackend(make_args(repo="me/p"))
+    be.populate(fake_box, "s1")
+    clone = fake_box.calls[0][1]
+    assert clone.startswith("git clone --depth 1 git@github.com:me/p.git ")
