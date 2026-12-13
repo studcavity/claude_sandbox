@@ -47,7 +47,8 @@ def access_lines(workdir, repo, branch, read_only):
                 "push to any repo they can access."]
     return [
         f"- Working copy: `{workdir}`, a clone of `github.com/{repo}`"
-        + (f" (branch `{branch}`)" if branch else "") + ".",
+        + (f" (branch `{branch}`)" if branch else "")
+        + ", shallow at first (`git fetch --unshallow` for full history).",
         f"- GitHub access is an SSH **deploy key scoped to `{repo}` "
         "only**. Other repos can't be cloned or pushed over SSH. "
         "`https://github.com/` URLs are rewritten to SSH.",
