@@ -50,6 +50,13 @@ jobs:
         run: ruff check claude_sandbox scripts tests
       - name: Types (mypy)
         run: python -m mypy claude_sandbox scripts/*.py
+      - name: Install shellcheck
+        # Not preinstalled on the self-hosted runner image.
+        run: |
+          if ! command -v shellcheck >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq shellcheck
+          fi
       - name: Lint (shellcheck)
         run: shellcheck run.sh scripts/*.sh .githooks/*
       - name: Run tests
