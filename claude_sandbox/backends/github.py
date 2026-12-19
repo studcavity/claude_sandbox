@@ -174,24 +174,28 @@ def report_provenance(outcomes, repo="OWNER/REPO"):
         print("\n" + text, file=sys.stderr)
 
 
-def land_and_report(args, session=None, open_prs=True):
+def land_and_report(args, session=None, open_prs=True, interactive=True,
+                    post_provenance=True):
     """The one post-landing sequence, for a session's branches (every
     session's when `session` is None): open PRs, then post their provenance.
     Each step has its own try, so one failing never stops the next, and
-    nothing raises. -> (landed, ok), where ok is False if landing failed."""
+    nothing raises. -> (landed, ok), where ok is False if landing failed.
+    `interactive=False` never asks about held branches (they stay held);
+    `post_provenance=False` is for the early landing before a CI watch."""
     who = session or "all sessions"
     landed, ok = [], True
     if open_prs:
         try:
             landed = github_land.land(
-                args.repo, session, confirm_held if sys.stdin.isatty() else None)
+                args.repo, session,
+                confirm_held if interactive and sys.stdin.isatty() else None)
             report_landing(landed, session)
         except Exception as e:
             ok = False
             log(f"warning: couldn't open PRs for {who}: {e}"
                 + (f"; push state is on GitHub under "
                    f"{sessions.branch_prefix(session)}" if session else ""))
-    if landed and not args.no_provenance:
+    if landed and post_provenance and not args.no_provenance:
         try:
             report_provenance(provenance.post_session(args.repo, landed),
                               args.repo)
@@ -234,6 +238,8 @@ class GitHubBackend(Backend):
     def __init__(self, args):
         super().__init__(args)
         self.key_id = None
+        self.landed_early = False   # see land_early
+        self.land_baseline: dict = {}   # {branch: privileged paths it was landed with}
 
     @functools.cached_property
     def login(self):
@@ -502,12 +508,53 @@ class GitHubBackend(Backend):
                 f"remove it at https://github.com/{self.args.repo}"
                 "/settings/keys")
 
+    @property
+    def ci_repo(self):
+        a = self.args
+        return (a.repo if a.repo and not a.read_only and not a.no_pr
+                and self.key_id is not None else None)
+
+    def land_early(self, session_id, interactive):
+        """Open the PRs while the session is still alive, so CI can be watched
+        before teardown (see ci_watch). -> [Landed] (PRs that exist now), or
+        None when landing failed. The provenance statuses wait for `land`."""
+        landed, ok = land_and_report(self.args, session_id,
+                                     interactive=interactive,
+                                     post_provenance=False)
+        if not ok:
+            return None
+        self.landed_early = True
+        for r in landed:
+            if r.outcome in ("opened", "exists"):
+                self.land_baseline.setdefault(r.branch, tuple(r.hits))
+        return landed
+
+    def recheck_sensitive(self):
+        """Close the PR of any branch that, since it was landed, newly touches
+        privileged paths (a resumed session pushed more). Raises if it
+        couldn't check: the caller must not go on trusting the PRs."""
+        for branch, hit, closed in github_land.recheck(
+                self.args.repo, self.land_baseline):
+            self.land_baseline.pop(branch, None)
+            log(f"WARNING: {github_land.clean_text(branch, 120)} now touches "
+                f"{github_land.clean_text(', '.join(hit), 300)}; "
+                + ("its PR was closed. Review the branch by hand."
+                   if closed else "CLOSE ITS PR BY HAND."))
+
     def land(self, session_id):
         """Open PRs for this session's pushed branches (host-side, with the
         user's gh login). Runs AFTER teardown (the session's key is revoked
         and its container gone), so its branches can't move under the
-        checks. Never raises."""
+        checks. PRs opened early for the CI watch are re-checked first, and
+        nothing is asked twice. Never raises."""
         a = self.args
         if a.repo and not a.read_only and self.key_id is not None:
-            land_and_report(a, session_id, open_prs=not a.no_pr)
+            if self.landed_early:
+                try:
+                    self.recheck_sensitive()
+                except Exception as e:
+                    log(f"WARNING: couldn't re-check the open PRs for "
+                        f"privileged paths ({e}): review them by hand")
+            land_and_report(a, session_id, open_prs=not a.no_pr,
+                            interactive=not self.landed_early)
         return True   # the work is on GitHub; nothing is kept locally

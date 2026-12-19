@@ -692,3 +692,144 @@ def test_session_is_told_it_can_nest(monkeypatch, make_args):
     assert "repo's `nesting:` request" in box.deps_note
     assert "nesting.md" in box.deps_note and "incus" in box.deps_note
     assert "incus" in box.deps["apt"]
+
+
+# -- watching CI before teardown ---------------------------------------------------
+from claude_sandbox import ci_watch  # noqa: E402
+from claude_sandbox.github import checks as github_checks  # noqa: E402
+
+BR = "sbx/quirky-hopper/work"
+TIP40 = "c" * 40
+
+
+@pytest.fixture
+def ci(world, monkeypatch):
+    """A launch with a terminal, a faked git in the container, and CI whose
+    results are scripted: `ci.results` is a list of check-run lists, one per
+    poll; `ci.events` records claude runs, resumes and the container delete."""
+    ns = types.SimpleNamespace(events=[], results=[], asked=[], git_calls=[],
+                               compare_files=lambda n: [{"filename": "a.py"}])
+    state = {"opened": False, "compares": 0}
+    fake = world.gh
+
+    def gh(method, path, body=None, raw=False):
+        """FakeGitHub, but a PR that was opened stays open (and is found)."""
+        if "/compare/" in path:
+            state["compares"] += 1
+            files = ns.compare_files(state["compares"])
+            fake.calls.append((method, path, body))
+            return {"ahead_by": 1, "status": "ahead", "total_commits": 1,
+                    "files": files, "commits": [
+                        {"sha": TIP40, "commit": {"message": "do it"}}]}
+        if "/pulls?" in path and state["opened"]:
+            fake.calls.append((method, path, body))
+            return [{"number": 7, "html_url": "https://github.com/o/r/pull/7",
+                     "base": {"ref": "main"}}]
+        if method == "POST" and path.endswith("/pulls"):
+            state["opened"] = True
+        return fake(method, path, body, raw)
+    for mod in (bg, sessions, github_land, github_gh):
+        monkeypatch.setattr(mod, "gh_api", gh)
+    monkeypatch.setattr(cs.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cs.subprocess, "run",
+                        lambda cmd, **k: ns.events.append(("claude", " ".join(cmd))))
+    monkeypatch.setattr(sandbox.Sandbox, "final_check", lambda self, wd: None)
+    monkeypatch.setattr(FakeContainer, "delete",
+                        lambda self, *a, **k: ns.events.append(("delete", "")),
+                        raising=False)
+
+    def git(*args):
+        ns.git_calls.append(args)
+        if args[:2] == ("rev-parse", "--verify"):
+            return 0, TIP40 + "\n"
+        return 0, ""
+    monkeypatch.setattr(sandbox.Sandbox, "_git", lambda self, wd: git)
+
+    def check_runs(repo, sha):
+        return ns.results.pop(0) if len(ns.results) > 1 else ns.results[0]
+    monkeypatch.setattr(github_checks, "check_runs", check_runs)
+    monkeypatch.setattr(github_checks, "failed_log",
+                        lambda repo, job: "AssertionError: boom")
+    monkeypatch.setattr(ci_watch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(resume, "ask_resume",
+                        lambda names, what="Final check":
+                        ns.asked.append((what, names)) or True)
+    ns.world = world
+    return ns
+
+
+def run_(status, conclusion=None):
+    return {"id": 9, "name": "tests", "status": status, "conclusion": conclusion,
+            "html_url": "u"}
+
+
+def test_failed_ci_reopens_the_session_with_the_log_before_teardown(ci):
+    ci.results = [[run_("completed", "failure")], [run_("completed", "failure")],
+                  [run_("completed", "success")]]
+    assert cs.main(argv(ci.world)) == 0
+    kinds = [k for k, _ in ci.events]
+    assert kinds == ["claude", "claude", "delete"]
+    assert "--continue" in ci.events[1][1] and "AssertionError: boom" in ci.events[1][1]
+    assert ci.asked == [("CI", [BR])]
+    methods = [(m, p) for m, p, _ in ci.world.gh.calls]
+    # the PR was opened BEFORE the container went away, for the watch
+    assert methods.index(("POST", "/repos/o/r/pulls")) < methods.index(
+        ("DELETE", "/repos/o/r/keys/5"))
+    # and only one PR was ever opened, with no second prompt at exit
+    assert methods.count(("POST", "/repos/o/r/pulls")) == 1
+
+
+def test_passing_ci_just_tears_down(ci):
+    ci.results = [[run_("completed", "success")]]
+    assert cs.main(argv(ci.world)) == 0
+    assert [k for k, _ in ci.events] == ["claude", "delete"] and not ci.asked
+
+
+def test_no_watch_ci_opens_prs_only_at_exit(ci):
+    assert cs.main(argv(ci.world, "--no-watch-ci")) == 0
+    methods = [(m, p) for m, p, _ in ci.world.gh.calls]
+    assert methods.index(("DELETE", "/repos/o/r/keys/5")) < methods.index(
+        ("POST", "/repos/o/r/pulls"))
+
+
+def test_ctrl_c_during_the_watch_skips_it_and_still_tears_down(ci, monkeypatch):
+    def interrupted(repo, sha):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(github_checks, "check_runs", interrupted)
+    assert cs.main(argv(ci.world)) == 0
+    assert [k for k, _ in ci.events] == ["claude", "delete"]
+    methods = [(m, p) for m, p, _ in ci.world.gh.calls]
+    assert ("DELETE", "/repos/o/r/keys/5") in methods     # still revoked
+
+
+def test_runners_down_gives_up_without_resuming(ci, monkeypatch):
+    ci.results = [[run_("queued")]]
+    t = [0.0]
+    monkeypatch.setattr(ci_watch.time, "monotonic", lambda: t[0])
+    monkeypatch.setattr(ci_watch.time, "sleep", lambda s: t.__setitem__(0, t[0] + s))
+    assert cs.main(argv(ci.world, "--ci-start-timeout", "1")) == 0
+    assert [k for k, _ in ci.events] == ["claude", "delete"] and not ci.asked
+
+
+def test_no_terminal_means_no_watch(ci, monkeypatch):
+    monkeypatch.setattr(cs.sys.stdin, "isatty", lambda: False, raising=False)
+    assert cs.main(argv(ci.world)) == 0
+    assert [k for k, _ in ci.events] == ["claude", "delete"]
+
+
+def test_a_push_that_adds_a_workflow_closes_the_pr_after_the_resume(ci):
+    """The resumed session pushes a workflow change: the launcher's re-check
+    closes the open PR before it is watched again, and it is never reopened."""
+    ci.results = [[run_("completed", "failure")]]
+    ci.compare_files = lambda n: ([{"filename": "a.py"}] if n <= 1 else
+                                  [{"filename": "a.py"},
+                                   {"filename": ".github/workflows/ci.yml"}])
+    assert cs.main(argv(ci.world)) == 0
+    assert [k for k, _ in ci.events] == ["claude", "claude", "delete"]
+    methods = [(m, p) for m, p, _ in ci.world.gh.calls]
+    # closed by the re-check made right after the resume, while the key and
+    # container were still alive, not left for the exit landing
+    assert methods.index(("PATCH", "/repos/o/r/pulls/7")) < methods.index(
+        ("DELETE", "/repos/o/r/keys/5"))
+    assert methods.count(("PATCH", "/repos/o/r/pulls/7")) == 1
+    assert methods.count(("POST", "/repos/o/r/pulls")) == 1

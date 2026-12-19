@@ -42,6 +42,7 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 | `sandbox.py` | `Sandbox`: one container's lifecycle (create, secrets, clone, session, teardown), backend choice, the USB prompt |
 | `render.py` | render the session `CLAUDE.md` from its template |
 | `resume.py` | the final check's failure text and resume prompt, and running check output streams |
+| `ci_watch.py` | watching CI on the session's PRs before teardown: check-run states, which stacked branches matter, the resume prompt, restacking children onto a fix |
 | `mergecheck.py` | the final check's built-in test that each session branch merges cleanly into its base (conflicts only; being behind is fine) |
 | `shell.py` | the shell snippets run in the container (marker file, git config, secrets, the session command) |
 | `session_tool.py` | install the commit checker in the sandbox as `sandbox-check` |
@@ -69,6 +70,7 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 | `github/client.py` | typed GitHub operations through PyGithub (PR info, status, comments); auth is still your `gh` login |
 | `github/protect.py` | offer and apply the default-branch rulesets (`rulesets/`) |
 | `github/hardening.py` | checks (and, after a yes, tightens) the repo's Actions settings so session code's CI runs stay untrusted |
+| `github/checks.py` | a commit's check runs and a failed job's log (read-only, host side) |
 | `github/land.py` | open PRs for a session's branches (labelled, with the commits' `Not verified` lines), hold privileged ones |
 | `github/issues.py` | files an issue for each `todo/` file a commit adds to the default branch (`python -m claude_sandbox.github.issues`; run by `file-issues.yml`) |
 | `github/labels.py` | the labels on issues and PRs |

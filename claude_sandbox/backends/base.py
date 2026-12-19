@@ -117,6 +117,12 @@ class Backend(abc.ABC):
         """Whether Claude Code may skip its folder-trust dialog. Fails closed."""
         return False
 
+    @property
+    def ci_repo(self):
+        """The repo whose CI can be watched before teardown (the session's PRs
+        are opened early for it), or None: only the GitHub backend has one."""
+        return None
+
     def export(self, box, session_id):
         """Copy the work out while the container is still alive, after the
         session has exited and before teardown. Must never raise."""

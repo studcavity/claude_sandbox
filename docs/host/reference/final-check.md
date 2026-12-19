@@ -27,6 +27,35 @@ having no terminal, tears down as before with a warning in the log; what was
 pushed still becomes a PR. Ctrl-C during the check skips it and tears down.
 `--no-final-check`, `--no-deps` and `--shell` skip it.
 
+# Watching CI
+
+On GitHub, once the final check passes, the launcher opens the PRs *while the
+session is still alive* and watches their check runs (on the host, with your
+`gh` login; the sandbox never gets a credential for it). If CI fails you are
+asked `CI failed (<branches>). Resume the Claude session to fix it? [Y/n]`, and
+yes reopens the same conversation with the failed jobs' logs (the last ~6000
+characters each, at most four jobs per branch).
+
+- **One resume for everything.** It waits until every branch that matters has
+  finished. A branch stacked on one that failed doesn't matter: it will be
+  rebased on the fix and its CI starts over, so it is neither waited for nor
+  reported.
+- **Stacks.** After the fix, the launcher rebases each branch stacked above it
+  onto it, parents first (`git rebase --onto <parent> <parent's old tip>
+  <child>`), and pushes with `--force-with-lease`. A rebase that conflicts is
+  aborted and handed back to the session to finish.
+- **Runners down.** If no check has left the queue after `--ci-start-timeout`
+  minutes (default 5), or nothing has finished after `--ci-timeout` (default
+  30), the watch ends without reopening the session. So does a run that was
+  cancelled, timed out or needs approval: that isn't the code's fault.
+- **Ctrl-C** skips the watch and tears down; so does having no terminal.
+  `--no-watch-ci` turns it off. A branch that was held opens no PR and isn't
+  watched. At most three watches per session.
+- **Privileged paths.** After each resumed push the launcher re-checks every
+  open PR for `.github/`, hooks, deps and setup files it didn't touch before, and
+  closes the PR that now does. The run that push triggered has already started,
+  so a session told to fix CI is also told not to edit workflows.
+
 # prek
 
 When the clone has a `.pre-commit-config.yaml` at its root, `prek run --all-files`
