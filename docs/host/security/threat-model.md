@@ -36,6 +36,7 @@ are destroyed at exit. See [Secret scanning](secrets-scanning.md).
 | Deploy key scoped to one repo | Reaching other repos | Pushing to any branch of that repo, including other sessions' |
 | No GitHub token in the sandbox | Opening or merging PRs, filing issues | (nothing: the launcher does these from the host) |
 | PRs opened after teardown, pinned to the checked commit | A session editing a branch it was judged on | A *live sibling* session pushing to an open PR |
+| CI-watch re-check (PRs opened early, `--no-watch-ci` to disable) | A resumed session leaving a new `.github/` change under an open PR | The CI run that push already started with the repo's secrets |
 | [Default-branch ruleset](branch-protection.md) | Direct pushes, force-push, deletion on the default branch | Admins; a repo that never applied it |
 | [Commit signing](provenance.md) | Foreign commits on a session's branch going unnoticed | A malicious session's own commits (it holds its key) |
 | Hold for privileged files | `.github/`, hooks, CODEOWNERS, deps/host files merging unseen | A human approving without reading |

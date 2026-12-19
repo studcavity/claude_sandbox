@@ -484,3 +484,57 @@ def test_land_skips_the_deps_read_when_there_is_nothing_to_land(monkeypatch):
         seen.append(p), api(m, p, *a, **k))[1])
     assert sl.land("o/r", "s") == []
     assert not any("contents" in p for p in seen)
+
+
+def test_landed_records_the_privileged_paths_an_approved_branch_had(monkeypatch):
+    api = Api(main_cmp(cmp_(files=[".github/workflows/x.yml", "a.py"])))
+    monkeypatch.setattr(sl, "gh_api", api)
+    (r,) = sl.land("o/r", "s", confirm=lambda b, d: True)
+    assert r.hits == (".github/workflows/x.yml",)
+    monkeypatch.setattr(sl, "gh_api", Api({}))
+    assert sl.land("o/r", "s")[0].hits == ()
+
+
+def test_recheck_closes_a_pr_that_newly_touches_a_workflow(monkeypatch):
+    api = Api(main_cmp(cmp_(files=["a.py", ".github/workflows/ci.yml"])),
+              pulls=[{"number": 7, "html_url": "u"}])
+    monkeypatch.setattr(sl, "gh_api", api)
+    out = sl.recheck("o/r", {"sbx/s/work": ()})
+    assert out == [("sbx/s/work", [".github/workflows/ci.yml"], True)]
+    assert api.patched == [("/repos/o/r/pulls/7", {"state": "closed"})]
+
+
+def test_recheck_leaves_a_pr_alone_when_nothing_new_is_privileged(monkeypatch):
+    api = Api(main_cmp(cmp_(files=["a.py", ".github/workflows/ci.yml"])),
+              pulls=[{"number": 7, "html_url": "u"}])
+    monkeypatch.setattr(sl, "gh_api", api)
+    # the user approved that workflow change when the PR was opened
+    assert sl.recheck("o/r", {"sbx/s/work": (".github/workflows/ci.yml",)}) == []
+    assert sl.recheck("o/r", {}) == []
+    assert api.patched == []
+
+
+def test_recheck_treats_a_truncated_file_list_as_new(monkeypatch):
+    api = Api(main_cmp(cmp_(files=["f"] * 300)), pulls=[{"number": 3}])
+    monkeypatch.setattr(sl, "gh_api", api)
+    (r,) = sl.recheck("o/r", {"sbx/s/work": ()})
+    assert r[1] == [sl.TRUNCATED] and api.patched
+
+
+def test_recheck_says_so_when_it_could_not_close_the_pr(monkeypatch):
+    api = Api(main_cmp(cmp_(files=[".githooks/x"])), pulls=[{"number": 3}])
+
+    def failing(method, path, body=None, raw=False):
+        if method == "PATCH":
+            raise GitHubError("boom", 500)
+        return api(method, path, body, raw)
+    monkeypatch.setattr(sl, "gh_api", failing)
+    assert sl.recheck("o/r", {"sbx/s/work": ()})[0][2] is False
+
+
+def test_recheck_propagates_a_failed_check(monkeypatch):
+    def failing(method, path, body=None, raw=False):
+        raise GitHubError("down", 502)
+    monkeypatch.setattr(sl, "gh_api", failing)
+    with pytest.raises(GitHubError):
+        sl.recheck("o/r", {"sbx/s/work": ()})

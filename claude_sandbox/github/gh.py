@@ -93,6 +93,16 @@ def _gh_api_live(method, path, body=None, raw=False):
     return json.loads(r.stdout) if r.stdout.strip() else None
 
 
+def run_log(repo, job_id):
+    """`gh run view --job <id> --log-failed`: the log of a job's failed steps."""
+    args = ["run", "view", "--repo", validate_repo(repo), "--job",
+            str(int(job_id)), "--log-failed"]
+    r = _gh(args)
+    if r.failed:
+        _fail(args, r)
+    return r.stdout
+
+
 # --- prefetch -------------------------------------------------------------- #
 # A launch makes ~5 independent GitHub reads back to back (who am I, token
 # scopes, the deps file, the host file, repo info, deploy keys), ~0.35 s each.
