@@ -32,7 +32,7 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: claude-sandbox
     strategy:
       fail-fast: false
       matrix:
@@ -88,7 +88,7 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-24.04
+    runs-on: claude-sandbox
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -142,7 +142,7 @@ jobs:
   tests-passed:
     if: always()
     needs: [test, integration]
-    runs-on: ubuntu-latest
+    runs-on: claude-sandbox
     steps:
       - name: Every needed job must have succeeded
         env:
