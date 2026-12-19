@@ -283,6 +283,13 @@ protection settings; it doesn't tell you.$ci_note
   came from the base unless the user explicitly asks.
 <!-- end -->
 - On exit the launcher checks every branch of yours for conflicts with, or lagging, its base and reopens you if so.
+- Take the utmost care to avoid merge conflicts: keep diffs small and
+  focused, don't reformat or reorder untouched lines, and avoid shared
+  hot spots. In particular, **never append entries to shared logs** (an OKF
+  bundle's log file, changelogs, indexes, or any similar append-only file):
+  parallel branches all edit the end of it and always conflict. When
+  generating OKF docs, don't add lines to its log; elsewhere, only touch
+  such a file if the user asks, and say so in your final message.
 - Never rewrite history at or beyond a fork boundary. If this repo is a fork
   (or otherwise contains commits that came from another repo, e.g. upstream
   commits pulled into a fork), only treat commits that we authored in this
