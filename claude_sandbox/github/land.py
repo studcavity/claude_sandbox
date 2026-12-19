@@ -34,12 +34,15 @@ from claude_sandbox.sessions import BRANCH_ROOT, branch_prefix
 
 # One row of the exit summary. base is the PR's target: always the default
 # branch (a PR into another base would get no CI, which is filtered to the
-# default branch); commits counts what the PR adds over it.
-Landed = collections.namedtuple("Landed", "branch base outcome detail commits")
+# default branch); commits counts what the PR adds over it; hits are the
+# privileged paths the branch touched when it was landed (see `recheck`).
+Landed = collections.namedtuple("Landed", "branch base outcome detail commits hits",
+                                defaults=((),))
 
 SENSITIVE_DIRS = (".github/", ".githooks/")
 SENSITIVE_FILES = (container_deps.DEPS_FILE, host.HOST_FILE)
 MAX_SUBJECTS = 20
+TRUNCATED = "300+ files changed"
 
 
 def sensitive_paths(files, extra=()):
@@ -233,8 +236,10 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
         return Landed(branch, default, "empty", "", 0)
     files = [f["filename"] for f in cum.get("files") or []]
     hold = None
+    hits: list = []
     if len(files) >= 300:  # the API truncates; assume the worst
         hold = "300+ files changed (list truncated)"
+        hits = [TRUNCATED]
     else:
         hits = sensitive_paths(files, extra_sensitive)
         if hits:
@@ -249,7 +254,8 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
     open_ = (open_prs or (lambda: gh_api("GET", _open_pr_path(repo, branch))))()
     if open_:
         return Landed(branch, open_[0].get("base", {}).get("ref", default),
-                      "exists", open_[0]["html_url"], cum["ahead_by"])
+                      "exists", open_[0]["html_url"], cum["ahead_by"],
+                      tuple(hits))
     subjects = [c["commit"]["message"].split("\n", 1)[0]
                 for c in cum.get("commits") or []]
     messages = [((c.get("sha") or "")[:7], c["commit"]["message"])
@@ -271,7 +277,8 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
             moved += f"; CLOSE IT BY HAND: {pr.get('html_url', '?')}"
         return Landed(branch, default, "held", moved, cum["ahead_by"])
     label_pr(repo, pr, session)
-    return Landed(branch, default, "opened", pr["html_url"], cum["ahead_by"])
+    return Landed(branch, default, "opened", pr["html_url"], cum["ahead_by"],
+                  tuple(hits))
 
 
 def checked_tip(cmp_):
@@ -342,6 +349,43 @@ def land(repo, session=None, confirm=None):
         return [land_branch(repo, b, default, extra_sensitive, confirm,
                             compare=cmp_f.result, open_prs=open_f.result)
                 for b, (cmp_f, open_f) in zip(branches, reads)]
+
+
+def recheck(repo, baseline, api=None):
+    """After the session pushed again with its PRs open: close the PR of every
+    branch that now touches privileged paths it didn't when it was landed.
+    `baseline`: {branch: paths it was landed with (Landed.hits)} ->
+    [(branch, new paths, whether the PR was closed)].
+
+    A PR's CI runs the branch's workflows with the repo's secrets, so a push
+    that adds a `.github/` change must not stay under an open PR. Errors
+    propagate: the caller treats a check it couldn't make as a failure."""
+    api = api or gh_api
+    if not baseline:
+        return []
+    default = api("GET", f"/repos/{repo}")["default_branch"]
+    extra = setup_script_paths(repo, default)
+    out = []
+    for branch, seen in sorted(baseline.items()):
+        cum = api("GET", _compare_path(repo, default, branch))
+        files = [f["filename"] for f in cum.get("files") or []]
+        now = ({TRUNCATED} if len(files) >= 300
+               else set(sensitive_paths(files, extra)))
+        new = sorted(now - set(seen))
+        if new:
+            out.append((branch, new, _close_open_prs(api, repo, branch)))
+    return out
+
+
+def _close_open_prs(api, repo, branch):
+    """Close the branch's open PRs -> whether that worked."""
+    try:
+        for pr in api("GET", _open_pr_path(repo, branch)) or []:
+            api("PATCH", f"/repos/{repo}/pulls/{int(pr['number'])}",
+                {"state": "closed"})
+        return True
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return False
 
 
 def pr_number(url):

@@ -89,13 +89,13 @@ def run_streaming(cmd, limit=CHECK_OUTPUT_CHARS * 2, echo=None):
         return proc.wait(), "".join(kept)
 
 
-def ask_resume(names):
+def ask_resume(names, what="Final check"):
     """Interactive yes/no (default yes) to resume Claude on a failed final
-    check; no answer (EOF) or no terminal is no."""
+    check (or `what`); no answer (EOF) or no terminal is no."""
     if not sys.stdin.isatty():
         return False
     try:
-        return input(f"\nFinal check failed ({', '.join(names)}). Resume the "
+        return input(f"\n{what} failed ({', '.join(names)}). Resume the "
                      "Claude session to fix it? [Y/n] "
                      ).strip().lower() in ("", "y", "yes")
     except EOFError:
