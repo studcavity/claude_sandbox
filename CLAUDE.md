@@ -76,7 +76,8 @@ hides a failure).
 
 CI (`.github/workflows/tests.yml`) runs ruff, mypy, shellcheck and pytest
 on Python 3.12 and 3.14 (the versions in Ubuntu 24.04 and 26.04 LTS), on pushes to `main` and PRs from this repo (not
-forks). Its `integration` job installs incus and runs `tests/integration` for
+forks). Its `integration` job (currently disabled with `if: false`: out of Actions
+minutes, so run `./scripts/smoke.sh` in a `--nesting` sandbox instead) installs incus and runs `tests/integration` for
 real (failing if they are skipped), including `test_launch.py` as a "Smoke"
 step: the real launch lifecycle in an Ubuntu container with only GitHub faked.
 Locally, `./scripts/smoke.sh [owner/repo]` runs them, and a sandbox launched with

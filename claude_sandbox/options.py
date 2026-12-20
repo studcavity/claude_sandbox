@@ -206,6 +206,19 @@ def build_parser():
                    help="skip the repo's `check:` scripts (claude_sandbox_deps"
                         ".yaml) that run when you exit Claude, before "
                         "teardown, and reopen the session if they fail")
+    p.add_argument("--no-watch-ci", action="store_true",
+                   help="don't wait for CI on the PRs before teardown. By "
+                        "default (GitHub, with a terminal) the launcher opens "
+                        "the PRs while the session is alive, watches their "
+                        "checks, and reopens the session with the failing "
+                        "logs; Ctrl-C skips the wait")
+    p.add_argument("--ci-start-timeout", type=float, default=5, metavar="MIN",
+                   help="give up watching CI if no check has started after "
+                        "this many minutes, e.g. the runners are down "
+                        "(default: 5)")
+    p.add_argument("--ci-timeout", type=float, default=30, metavar="MIN",
+                   help="stop watching CI after this many minutes "
+                        "(default: 30)")
     p.add_argument("--tmux", action="store_true",
                    help="wrap the session in tmux inside the container "
                         "(mouse scrolling, 100k-line history)")
@@ -349,6 +362,8 @@ def normalize_args(args):
                          "an account-wide key, or --setup-token)")
     if args.land_all and not args.repo:
         raise ValueError("--land-all needs a repository")
+    if args.ci_start_timeout <= 0 or args.ci_timeout <= 0:
+        raise ValueError("--ci-start-timeout and --ci-timeout must be positive")
     if args.name:
         sessions.validate_session(args.name)
     args.git_name = args.git_name or args.github_user

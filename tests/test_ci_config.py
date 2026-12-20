@@ -4,8 +4,10 @@ These exist because each safety net can be weakened silently: drop one flag
 and everything stays green while a whole class of bug stops being caught.
 """
 import glob
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -199,3 +201,25 @@ def test_ci_has_a_stable_gate_job_over_the_matrix(workflow):
     gate = jobs["tests-passed"]
     assert set(gate["needs"]) == set(jobs) - {"tests-passed"}
     assert "always()" in str(gate["if"])
+
+
+def _run_gate(workflow, results):
+    if not shutil.which("jq"):
+        pytest.skip("jq not installed")
+    step = workflow["jobs"]["tests-passed"]["steps"][0]
+    env = {**os.environ, **{k: str(v) for k, v in step["env"].items()},
+           "RESULTS": json.dumps({k: {"result": v} for k, v in results.items()})}
+    return subprocess.run(["bash", "-euo", "pipefail", "-c", step["run"]],
+                          env=env, capture_output=True).returncode
+
+
+def test_gate_tolerates_only_the_disabled_integration_job_being_skipped(workflow):
+    jobs = workflow["jobs"]
+    ok = {"test": "success", "integration": "skipped"}
+    assert _run_gate(workflow, ok) == 0
+    assert _run_gate(workflow, {**ok, "test": "skipped"}) != 0
+    assert _run_gate(workflow, {**ok, "test": "failure"}) != 0
+    assert _run_gate(workflow, {**ok, "integration": "failure"}) != 0
+    # the disabled job keeps a VM label of its own, not the ARC pod's
+    assert jobs["integration"]["runs-on"] != "claude-sandbox"
+    assert jobs["integration"]["if"] is False

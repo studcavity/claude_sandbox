@@ -19,9 +19,11 @@ from claude_sandbox.container import volumes
 from claude_sandbox import paths
 from claude_sandbox.container.incus import Container
 from claude_sandbox.container.images import apply_deps
+from claude_sandbox.github import checks as github_checks
 from claude_sandbox.util import log, sigint_to_child
 from claude_sandbox.backends.github import GitHubBackend
 from claude_sandbox.backends.local import LocalBackend
+from claude_sandbox import ci_watch
 from claude_sandbox import mergecheck
 from claude_sandbox import options
 from claude_sandbox import credentials
@@ -144,6 +146,8 @@ class Sandbox:
         self._torn_down = False
         self._volumes_thread = None   # see teardown() / wait_volumes()
         self._release_kept = False    # land() said a kept volume's work is safe
+        self._ci_rounds = 0           # CI watches so far (see watch_ci)
+        self._ci_stack = None         # (parents, old tips) of the last failed watch
         self.deps = None
         self.deps_baked = False
         self.image = None
@@ -702,6 +706,8 @@ class Sandbox:
                 subprocess.run(cmd)
             prompt = self.final_check(workdir)
             if prompt is None:
+                prompt = self.watch_ci(workdir)
+            if prompt is None:
                 return
 
     def _git(self, workdir):
@@ -817,6 +823,122 @@ class Sandbox:
             return None
         return resume.resume_prompt(failures, can_push=self.backend.can_push,
                                     merge_findings=merge)
+
+    def ci_watch_wanted(self):
+        a = self.args
+        if a.shell or a.no_watch_ci or not self.backend.ci_repo:
+            return False
+        if not sys.stdin.isatty():
+            log("not watching CI: no terminal to ask on (the PRs open at exit)")
+            return False
+        return True
+
+    def watch_ci(self, workdir):
+        """Open the PRs while the session is alive, wait for CI on them, and
+        return the prompt to resume Claude with when it failed and the user
+        wants that, else None. Ctrl-C skips the wait (and tears down); it
+        never raises. See ci_watch for the rules."""
+        if not self.ci_watch_wanted():
+            return None
+        try:
+            return self._watch_ci(workdir)
+        except KeyboardInterrupt:
+            log("CI watch skipped (Ctrl-C); tearing down")
+        except Exception as e:  # a broken watch must not trap the session
+            log(f"warning: CI watch failed, tearing down: {e}")
+        return None
+
+    def _watch_ci(self, workdir):
+        be, git = self.backend, self._git(workdir)
+        if self._ci_stack:
+            prompt = self.restack(workdir, git, *self._ci_stack)
+            if prompt:
+                return prompt
+            self._ci_stack = None
+        if self._ci_rounds >= ci_watch.MAX_ROUNDS:
+            log(f"CI still failing after {ci_watch.MAX_ROUNDS} watches: "
+                "not watching again")
+            return None
+        first = not be.landed_early
+        if not first:
+            be.recheck_sensitive()   # the session pushed since the PRs opened
+        log("opening the PRs now so CI can run before teardown")
+        landed = be.land_early(self.session_id, interactive=first)
+        if not landed:
+            return None
+        branches = [r.branch for r in landed if r.outcome in ("opened", "exists")
+                    and r.branch in be.land_baseline]
+        if not branches:
+            return None
+        rc, _ = git("fetch", "-q", "origin")
+        if rc != 0:
+            log("warning: couldn't fetch origin; not watching CI")
+            return None
+        tips = {}
+        for b in branches:
+            rc, out = git("rev-parse", "--verify", "-q",
+                          f"refs/remotes/origin/{b}^{{commit}}")
+            if rc == 0 and ci_watch.SHA_RE.fullmatch(out.strip()):
+                tips[b] = out.strip()
+        if not tips:
+            return None
+        parents = ci_watch.stack_parents(
+            sorted(tips), ci_watch.make_is_ancestor(git, tips))
+        self._ci_rounds += 1
+        a = self.args
+        log(f"watching CI on {len(tips)} PR(s) (Ctrl-C skips the wait and "
+            f"tears down; gives up after {a.ci_start_timeout:g} min if "
+            f"nothing starts, {a.ci_timeout:g} min overall)")
+        states = ci_watch.watch(
+            parents, lambda b: github_checks.check_runs(be.ci_repo, tips[b]),
+            a.ci_start_timeout * 60, a.ci_timeout * 60, say=log)
+        for line in ci_watch.summary_lines(states, parents):
+            log(line)
+        for b, why in ci_watch.stuck(states):
+            log(f"CI for {b}: {why}; not reopening the session for that")
+        roots = ci_watch.failed_roots(parents, states)
+        if not roots:
+            log("CI watch finished: nothing to fix")
+            return None
+        if not resume.ask_resume(roots, what="CI"):
+            log("not resuming: tearing down with CI failing (the PRs stay "
+                "open; say so in review)")
+            return None
+        failures = [(b, self.job_logs(be.ci_repo, tips[b])) for b in roots]
+        self._ci_stack = (parents, tips)
+        return ci_watch.resume_text(failures, parents)
+
+    def job_logs(self, repo, sha):
+        """[(job name, log)] for a commit's failed jobs (some may be missing:
+        a log that can't be fetched is skipped)."""
+        out: list = []
+        for run in github_checks.check_runs(repo, sha):
+            if run["conclusion"] != "failure" or len(out) >= ci_watch.MAX_JOBS_SHOWN:
+                continue
+            try:
+                out.append((run["name"], github_checks.failed_log(repo, run["id"])))
+            except Exception as e:
+                log(f"couldn't fetch the log of {run['name']}: {e}")
+        return out
+
+    def restack(self, workdir, git, parents, old_tips):
+        """After a CI fix: rebase the branches stacked on a fixed one onto it
+        and push them. Returns a resume prompt for rebases that didn't go
+        through, else None."""
+        name = git("symbolic-ref", "--short", "-q", "HEAD")[1].strip()
+        restore = (("switch", "-q", name) if name else
+                   ("switch", "-q", "--detach", git("rev-parse", "HEAD")[1].strip()))
+        try:
+            rebased, conflicts = ci_watch.restack(git, parents, old_tips)
+            for b in rebased:
+                log(f"restacked {b}; pushing")
+                rc, out = git("push", "--force-with-lease", "origin", b)
+                if rc != 0:
+                    conflicts.append((b, "rebased, but the push failed: "
+                                      + resume.tail_text(out, 300)))
+        finally:
+            git(*restore)
+        return ci_watch.restack_text(conflicts) if conflicts else None
 
     def setup_token(self):
         """Run `claude setup-token` interactively, then save the pasted token."""

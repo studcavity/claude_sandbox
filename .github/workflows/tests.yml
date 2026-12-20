@@ -32,7 +32,7 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: claude-sandbox
     strategy:
       fail-fast: false
       matrix:
@@ -84,10 +84,18 @@ jobs:
 
   # Real-container tests (tests/integration). GitHub's ubuntu runners are VMs,
   # so incus runs natively here; no nesting needed. Same trigger rules as above.
+  #
+  # DISABLED (`if: false`) while the repo is out of GitHub-hosted Actions
+  # minutes; run `./scripts/smoke.sh` in a sandbox with --nesting instead (the
+  # final check does). To re-enable: restore the `if:` below, delete `false`,
+  # and drop `integration` from `OPTIONAL` in the tests-passed job. It keeps
+  # its own GitHub-hosted VM label: the ARC runner (`claude-sandbox`) is a pod
+  # and can't host incus.
   integration:
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: false
+    # if: >-
+    #   github.event_name == 'push' ||
+    #   github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -138,15 +146,19 @@ jobs:
   # The ONE name to require in the ruleset (plus nothing else): matrix entries
   # (`test (3.12)`, ...) can then change without stranding open PRs. `always()`
   # matters: without it a failed `needs` job would skip this one, and GitHub
-  # counts a skipped required check as passing. Skipped jobs (fork PRs) fail it.
+  # counts a skipped required check as passing. Skipped jobs (fork PRs) fail it,
+  # except those named in OPTIONAL (currently the disabled integration job).
   tests-passed:
     if: always()
     needs: [test, integration]
-    runs-on: ubuntu-latest
+    runs-on: claude-sandbox
     steps:
       - name: Every needed job must have succeeded
         env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
+          RESULTS: ${{ toJSON(needs) }}
+          OPTIONAL: integration
         run: |
           echo "$RESULTS"
-          echo "$RESULTS" | jq -e 'all(. == "success")' >/dev/null
+          echo "$RESULTS" | jq -e --arg opt "$OPTIONAL" '
+            to_entries | all(.value.result == "success"
+              or (.key == $opt and .value.result == "skipped"))' >/dev/null

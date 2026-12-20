@@ -97,7 +97,7 @@ def make_args(tmp_path):
                     land_all=False, image=None, local=None, base=None, recover=False,
                     cli="incus", name="claude-test", git_name=None,
                     git_email=None, shell=False, tmux=False, no_cache=False,
-                    rebuild=False, nesting=False, max_age=7, model="default", no_deps=False, no_final_check=False,
+                    rebuild=False, nesting=False, max_age=7, model="default", no_deps=False, no_final_check=False, no_watch_ci=False, ci_start_timeout=5, ci_timeout=30,
                     usb=[], no_usb=False, mount=[], allow_mounts=False, no_mounts=False,
                     allow_files=False, no_files=False, allow_nesting=False,
                     usb_allow=str(tmp_path / "usb_allow"),

@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   file-issues:
-    runs-on: ubuntu-latest
+    runs-on: claude-sandbox
     steps:
       - uses: actions/checkout@v4
         with:

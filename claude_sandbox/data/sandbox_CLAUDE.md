@@ -283,6 +283,9 @@ protection settings; it doesn't tell you.$ci_note
   came from the base unless the user explicitly asks.
 <!-- end -->
 - On exit the launcher checks every branch of yours for conflicts with, or lagging, its base and reopens you if so.
+<!-- if github -->
+- It then opens your PRs while you are still alive and watches their CI, and reopens you with the logs if it fails. It rebases branches built on a fixed one itself; don't touch `.github/` while fixing CI.
+<!-- end -->
 - Take the utmost care to avoid merge conflicts: keep diffs small and
   focused, don't reformat or reorder untouched lines, and avoid shared
   hot spots. In particular, **never append entries to shared logs** (an OKF
