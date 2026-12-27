@@ -58,6 +58,7 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 | `backends/base.py` | `Backend`: the parts of a launch that depend on where the code comes from (credential, clone, CLAUDE.md access text, landing) |
 | `backends/github.py` | the GitHub backend: deploy key, clone over SSH, PRs and provenance, protection and Actions checks |
 | `backends/local.py` | the local backend (`--local`): bundle in, bundle out, import into the host repo, review report, `--recover` |
+| `backends/none.py` | the no-repo backend (`--no-repo`): no repository, no credential, nothing comes out; its own short session `CLAUDE.md` (`data/sandbox_CLAUDE_none.md`) and docs (`docs/session/none/`) |
 | `container/incus.py` | `Container`: thin wrapper over `incus` (or `lxc`) |
 | `container/images.py` | cached base/deps images, applying deps into a container |
 | `container/deps.py` | parse/validate/download `claude_sandbox_deps.yaml` |

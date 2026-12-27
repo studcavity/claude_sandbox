@@ -56,7 +56,6 @@ Examples:
 import argparse
 import os
 import re
-from claude_sandbox import paths
 from claude_sandbox import provenance
 from claude_sandbox import sessions
 from claude_sandbox.container import deps
@@ -142,6 +141,10 @@ def build_parser():
                         "account instead (needs admin:public_key; the "
                         "sandbox can then push to any repo you can). "
                         "Required to run without a repository")
+    p.add_argument("--no-repo", action="store_true",
+                   help="just a container to prompt in: no repository, no "
+                        "GitHub, no credential, and nothing leaves it (use "
+                        "--mount to keep files)")
     p.add_argument("--github-user", metavar="USER",
                    default=os.environ.get("CLAUDE_SANDBOX_GITHUB_USER")
                    or DEFAULT_GITHUB_USER,
@@ -302,9 +305,9 @@ def build_parser():
                    help="ignore the repo's host `files:` requests (the deps "
                         "file's `downloads:` still apply; --no-deps skips those)")
     p.add_argument("--claude-md", metavar="PATH",
-                   default=os.path.join(paths.DATA, "sandbox_CLAUDE.md"),
                    help="template for ~/.claude/CLAUDE.md in the sandbox "
-                        "(default: claude_sandbox/data/sandbox_CLAUDE.md)")
+                        "(default: claude_sandbox/data/sandbox_CLAUDE.md, or "
+                        "sandbox_CLAUDE_none.md with --no-repo)")
     p.add_argument("--setup-token", action="store_true",
                    help="run `claude setup-token` in a throwaway sandbox and "
                         "save the long-lived login token to --token-file, "
@@ -337,16 +340,25 @@ def normalize_args(args):
         if clash:
             raise ValueError(f"--local can't be combined with {', '.join(clash)}")
         args.local = resolve_local(args.local)
+    if args.no_repo:
+        clash = [f for f, on in (("a repository", args.repository or args.repo),
+                                 ("--local", args.local),
+                                 ("--account-key", args.account_key),
+                                 ("--land-all", args.land_all),
+                                 ("--read-only", args.read_only)) if on]
+        if clash:
+            raise ValueError(f"--no-repo can't be combined with {', '.join(clash)}")
     if args.repo:
         args.repo = validate_repo(args.repo)
     elif args.repository:
         args.repo = resolve_repo(args.repository, args.github_user)
     if args.account_key and args.repo:
         raise ValueError("--account-key and a repository are mutually exclusive")
-    if not (args.repo or args.local or args.account_key or args.setup_token
-            or args.refresh_images):
-        raise ValueError("a repository is required (or --account-key to use "
-                         "an account-wide key, or --setup-token)")
+    if not (args.repo or args.local or args.account_key or args.no_repo
+            or args.setup_token or args.refresh_images):
+        raise ValueError("a repository is required (or --no-repo for none, "
+                         "--account-key to use an account-wide key, or "
+                         "--setup-token)")
     if args.land_all and not args.repo:
         raise ValueError("--land-all needs a repository")
     if args.name:

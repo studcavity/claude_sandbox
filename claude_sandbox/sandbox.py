@@ -22,6 +22,7 @@ from claude_sandbox.container.images import apply_deps
 from claude_sandbox.util import log, sigint_to_child
 from claude_sandbox.backends.github import GitHubBackend
 from claude_sandbox.backends.local import LocalBackend
+from claude_sandbox.backends.none import NoRepoBackend
 from claude_sandbox import mergecheck
 from claude_sandbox import options
 from claude_sandbox import credentials
@@ -633,7 +634,8 @@ class Sandbox:
             f"printf 'branch='; git -C {shlex.quote(workdir)} "
             "rev-parse --abbrev-ref HEAD 2>/dev/null || echo",
             capture=True, check=False).stdout
-        with open(self.args.claude_md) as f:
+        with open(self.args.claude_md
+                  or os.path.join(paths.DATA, self.backend.template)) as f:
             template = f.read()
         md = render.render_claude_md(template, render.parse_probe(probe),
                               container=self.name, workdir=workdir,
@@ -963,4 +965,6 @@ def make_backend(args):
     """The Backend for these arguments (see backends_base)."""
     if getattr(args, "local", None):
         return LocalBackend(args)
+    if getattr(args, "no_repo", False):
+        return NoRepoBackend(args)
     return GitHubBackend(args)

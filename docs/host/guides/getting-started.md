@@ -44,7 +44,9 @@ apply to only one.
 `<repository>` is a bare name (looked up under `--github-user`) or
 `owner/name`. Without a repository the launcher refuses unless you pass
 `--account-key`, because an account-wide key can push to every repo you can.
-For code that is not on GitHub, see [Local repositories](local-repos.md).
+For code that is not on GitHub, see [Local repositories](local-repos.md). To
+just prompt in a container, with no repository, GitHub access or credential,
+use `--no-repo`: nothing leaves the container, so use `--mount` to keep files.
 `--help` is the reference for flags and defaults; this documentation only
 mentions the ones that need explaining.
 
