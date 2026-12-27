@@ -42,7 +42,7 @@ def test_parser_defaults(monkeypatch):
     assert args.github_user == "studcavity"
     assert args.git_email == options.DEFAULT_GIT_EMAIL
     assert args.repository is None and not args.account_key
-    assert os.path.isfile(args.claude_md)
+    assert args.claude_md is None   # the backend picks its own template
 
 
 def test_parser_model_from_env(monkeypatch):

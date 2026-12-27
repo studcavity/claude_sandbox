@@ -100,7 +100,7 @@ def main(argv=None):
         options.normalize_args(args)
     except ValueError as e:
         p.error(str(e))
-    if not os.path.isfile(args.claude_md):
+    if args.claude_md and not os.path.isfile(args.claude_md):
         p.error(f"--claude-md: no such file: {args.claude_md}")
 
     timings = None

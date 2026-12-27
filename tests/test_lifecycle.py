@@ -692,3 +692,24 @@ def test_session_is_told_it_can_nest(monkeypatch, make_args):
     assert "repo's `nesting:` request" in box.deps_note
     assert "nesting.md" in box.deps_note and "incus" in box.deps_note
     assert "incus" in box.deps["apt"]
+
+
+# --- --no-repo ------------------------------------------------------------------ #
+def test_no_repo_launch_touches_no_github_and_tells_the_session_so(world, monkeypatch):
+    """The whole real launch with no repository: no gh call at all, no key,
+    the session starts in the home directory, and its CLAUDE.md is the short
+    no-repo one (nothing about branches or PRs)."""
+    from claude_sandbox import render
+    rendered = []
+    real = render.render_claude_md
+    monkeypatch.setattr(render, "render_claude_md",
+                        lambda *a, **k: rendered.append(real(*a, **k)) or rendered[-1])
+    assert cs.main(["--no-repo", "--no-update-check", "--name", "quirky-hopper",
+                    "--token-file", str(world.tmp / "tok"),
+                    "--usb-allow", str(world.tmp / "allow")]) == 0
+    assert world.gh.calls == []
+    box = FakeContainer.instances[-1]
+    md, = rendered
+    assert "no repository" in md.lower() and "PR-Title" not in md
+    assert any("claude" in c for cmd in world.ran for c in cmd)
+    assert ("delete", ()) in box.calls

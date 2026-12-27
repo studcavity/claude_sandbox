@@ -13,8 +13,9 @@ supplies only the parts that differ:
 - landing: what happens to the session's branches once it is gone.
 
 Implementations: `backends_github.GitHubBackend` (deploy key, clone
-over SSH, PRs) and `backends_local.LocalBackend` (a git repo on the
-host, bundles in and out, branches imported into it).
+over SSH, PRs), `backends_local.LocalBackend` (a git repo on the
+host, bundles in and out, branches imported into it) and
+`backends_none.NoRepoBackend` (no repo, nothing comes out).
 """
 import abc
 from typing import Optional
@@ -37,6 +38,7 @@ class Backend(abc.ABC):
 
     # -- identity --------------------------------------------------------------
     kind = ""   # selects the `<!-- if KIND -->` blocks of the CLAUDE.md template
+    template = "sandbox_CLAUDE.md"   # in data/; --claude-md overrides it
 
     @property
     @abc.abstractmethod

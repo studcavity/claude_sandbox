@@ -91,7 +91,7 @@ def fake_box():
 @pytest.fixture
 def make_args(tmp_path):
     def _make(**kw):
-        base = dict(repo=None, repository=None, account_key=False,
+        base = dict(repo=None, repository=None, account_key=False, no_repo=False,
                     github_user="studcavity", no_user_check=False,
                     no_update_check=True, read_only=False, no_pr=False, no_protect_prompt=False, no_hardening_prompt=False, no_provenance=False, timings=False, timings_json=None, no_prefetch=False, hard_max_age=30, refresh_images=False,
                     land_all=False, image=None, local=None, base=None, recover=False,
@@ -101,7 +101,7 @@ def make_args(tmp_path):
                     usb=[], no_usb=False, mount=[], allow_mounts=False, no_mounts=False,
                     allow_files=False, no_files=False, allow_nesting=False,
                     usb_allow=str(tmp_path / "usb_allow"),
-                    claude_md=os.path.join(REPO_ROOT, "claude_sandbox", "data", "sandbox_CLAUDE.md"),
+                    claude_md=None,
                     setup_token=False, disk_size=None, volume_size=None,
                     token_file=str(tmp_path / "oauth_token"))
         base.update(kw)
