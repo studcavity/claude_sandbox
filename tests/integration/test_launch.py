@@ -319,3 +319,52 @@ def test_local_lifecycle_in_a_real_container(tmp_path, monkeypatch, capfd):
     assert "signed by session" in err                       # provenance checked
     gone = subprocess.run([CLI, "info", name], capture_output=True)
     assert gone.returncode != 0, "container should have been destroyed"
+
+
+NO_REPO_PROBE = """\
+echo "pwd=$(pwd)"
+echo "key=$(ls ~/.ssh/id_* 2>/dev/null | head -1 || true)"
+echo "rewrite=$(git config --global --get 'url.git@github.com:.insteadof' || echo none)"
+exit
+"""
+
+
+def test_no_repo_lifecycle_in_a_real_container(tmp_path, monkeypatch):
+    """--no-repo: no GitHub, no key; the session starts in the home directory
+    with the short no-repo CLAUDE.md; the container is destroyed after."""
+    name = f"cs-smoke-{uuid.uuid4().hex[:6]}"
+    args = options.build_parser().parse_args([
+        "--no-repo", "--name", name, "--shell", "--cli", CLI,
+        "--no-update-check", "--no-usb", "--no-deps", "--disk-size", "0",
+        "--token-file", str(tmp_path / "tok"), "--usb-allow", str(tmp_path / "allow")])
+    options.normalize_args(args)
+    sb = sandbox.Sandbox(args)
+    real_run, seen = subprocess.run, {}
+    try:
+        assert sb.backend.check_host() is None
+        sb.launch(IMAGE)
+        sb.install_deps()
+        sb.provision_key()
+        workdir = sb.clone()
+        assert workdir == "/home/ubuntu"
+        sb.write_claude_md(workdir)
+        md = sb.box.user("cat ~/.claude/CLAUDE.md", capture=True).stdout
+        assert "<!--" not in md and "$container" not in md and "$access" not in md
+        assert "no repository" in md.lower() and "PR-Title" not in md
+
+        def run(cmd, **kw):
+            if kw:
+                return real_run(cmd, **kw)
+            seen["p"] = real_run(cmd, input=NO_REPO_PROBE, text=True,
+                                 capture_output=True)
+            return seen["p"]
+        monkeypatch.setattr(cs.subprocess, "run", run)
+        sb.session(workdir)
+        monkeypatch.setattr(cs.subprocess, "run", real_run)
+        facts = kv(seen["p"].stdout)
+        assert facts["pwd"] == "/home/ubuntu"
+        assert facts["key"] == "" and facts["rewrite"] == "none"   # no GitHub ssh
+    finally:
+        sb.teardown()
+    gone = subprocess.run([CLI, "info", name], capture_output=True)
+    assert gone.returncode != 0, "container should have been destroyed"
