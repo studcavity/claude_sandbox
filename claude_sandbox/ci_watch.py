@@ -112,13 +112,15 @@ def failed_roots(parents, states):
 
 
 def watch(parents, fetch, start_timeout, total_timeout, poll=POLL_SECONDS,
-          clock=time.monotonic, sleep=time.sleep, say=lambda s: None):
+          clock=None, sleep=None, say=lambda s: None):
     """Poll until every branch that matters has finished -> {branch: state}.
 
     `fetch(branch) -> [check run dicts]` (may raise: that poll just keeps the
     branch's earlier state). Ends early with UNSTARTED when nothing for a
     branch left the queue by `start_timeout`, and with TIMED_OUT at
     `total_timeout`."""
+    # looked up here, not as defaults, so a test's fake clock is the one used
+    clock, sleep = clock or time.monotonic, sleep or time.sleep
     t0 = clock()
     states: dict = {}
     seen_started: set = set()
@@ -194,8 +196,9 @@ def resume_text(failures, parents, can_push=True):
              "then commit and push (new commits; never skip, weaken or "
              "delete a test or a CI job to make it pass) and stop.\n",
              "Do not edit anything under `.github/`: the launcher re-checks "
-             "the branches for privileged paths after you stop and closes a "
-             "PR that newly touches one.\n"]
+             "the branches after you stop, asks the user about every "
+             "privileged file you changed, and closes the PR unless they "
+             "approve.\n"]
     for branch, jobs in failures:
         kids = sorted(b for b in parents if branch in ancestors(parents, b))
         lines.append(f"## `{branch}`\nStart with `git switch {branch}`.")
