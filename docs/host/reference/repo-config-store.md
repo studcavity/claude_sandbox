@@ -68,5 +68,8 @@ one event.
   those by hand.
 - To change one answer, edit `config.json`. A corrupt file stops the launch
   rather than silently resetting.
+- A corrupt or unreadable store stops a launch at the start. If saving fails
+  later (no write access, a file broken meanwhile), you get a warning and the
+  launch goes on.
 - Sessions of one repo can run at once: each save takes a lock and merges
   with what is on disk.
