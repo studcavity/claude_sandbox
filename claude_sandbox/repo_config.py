@@ -24,9 +24,11 @@ ROOT = os.path.join(
 
 # Flags worth remembering: what you enable or decline for a repo. One-off
 # things (--name, --shell, --timings, --rebuild, ...) are deliberately absent.
+# So are the --allow-* flags: saved, they would approve whatever the repo asks
+# for next, where a remembered answer covers only the request you saw.
 SAVED_FLAGS = (
-    "nesting", "allow_nesting", "mount", "allow_mounts", "no_mounts",
-    "usb", "no_usb", "allow_files", "no_files", "no_deps", "tmux",
+    "nesting", "mount", "no_mounts",
+    "usb", "no_usb", "no_files", "no_deps", "tmux",
     "read_only", "no_pr", "no_final_check", "no_provenance",
     "no_hardening_prompt", "no_protect_prompt",
     "image", "model", "disk_size", "volume_size",
