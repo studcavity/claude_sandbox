@@ -93,18 +93,22 @@ class Store:
     def _update(self, section, change):
         """Replace one section with `change(its value on disk)`. Read and
         write happen under a lock, so sessions running at once don't drop each
-        other's saves."""
-        os.makedirs(self.dir, mode=0o700, exist_ok=True)
-        with open(os.path.join(self.dir, "lock"), "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            data = self._load()
-            data[section] = change(data[section])
-            fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, sort_keys=True)
-                f.write("\n")
-            os.replace(tmp, self.path)
-            self.data = data
+        other's saves. A failure is only a warning: by now a launch may have
+        built everything, and losing a saved setting beats losing that."""
+        try:
+            os.makedirs(self.dir, mode=0o700, exist_ok=True)
+            with open(os.path.join(self.dir, "lock"), "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                data = self._load()
+                data[section] = change(data[section])
+                fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2, sort_keys=True)
+                    f.write("\n")
+                os.replace(tmp, self.path)
+                self.data = data
+        except (OSError, ValueError) as e:
+            log(f"warning: couldn't save to {self.path}: {e}")
 
     # -- files that stand in for the repo's own ---------------------------------
     def read_file(self, name):

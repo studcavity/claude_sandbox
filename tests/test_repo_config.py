@@ -48,12 +48,12 @@ def test_null_store_always_asks():
     assert len(calls) == 2
 
 
-def launch(*argv, ok=True):
-    """open_store as main() does it; ok=True: the launch then worked."""
+def launch(*argv, commit_now=True):
+    """open_store as main() does it, then (by default) a launch that worked."""
     p, args = parse(["o/r", *argv])
     args.repo = "o/r"
     cli.open_store(p, args, ["o/r", *argv])
-    if ok and args.store:
+    if commit_now and args.store:
         args.store.commit()
     return args
 
@@ -101,7 +101,7 @@ def test_one_off_and_blanket_approval_flags_are_not_saved(root):
 
 
 def test_flags_are_saved_only_once_the_launch_works(root):
-    launch("--image", "images:typo", ok=False)
+    launch("--image", "images:typo", commit_now=False)
     assert saved() == {}
 
 
@@ -181,7 +181,7 @@ def test_forget_config_repairs_a_corrupt_store(root):
     os.makedirs(s.dir)
     with open(s.path, "w") as f:
         f.write("{nope")
-    launch("--forget-config", ok=False)
+    launch("--forget-config", commit_now=False)
     assert not os.path.exists(s.path)
 
 
@@ -252,9 +252,9 @@ def test_a_yes_that_changes_things_outside_is_never_replayed(root):
 @pytest.mark.parametrize("mode", ["--refresh-images", "--land-all"])
 def test_refresh_and_land_all_read_saved_files_but_not_saved_flags(root, mode):
     launch("--tmux")
-    args = launch(mode, ok=False)
+    args = launch(mode, commit_now=False)
     assert not args.tmux and args.store.dir == Store("o/r").dir
-    assert launch(mode, "--no-saved-config", ok=False).store is None
+    assert launch(mode, "--no-saved-config", commit_now=False).store is None
 
 
 def test_the_refresher_is_told_to_ignore_the_store(make_args):
@@ -283,3 +283,20 @@ def test_forget_config_keeps_the_hand_written_files(root):
     launch("--forget-config")
     assert Store("o/r").remembered("nesting") is None
     assert [Store("o/r").read_file(n) for n in names] == [b"# mine\n"] * 2
+
+
+@pytest.mark.parametrize("how", ["unwritable", "broken meanwhile"])
+def test_a_failed_save_is_a_warning_not_a_crash(root, monkeypatch, capsys, how):
+    """It happens after the image build: the launch must carry on."""
+    args = launch("--tmux", commit_now=False)
+    if how == "unwritable":
+        def refuse(**kw):
+            raise PermissionError("read-only")
+        monkeypatch.setattr(repo_config.tempfile, "mkstemp", refuse)
+    else:
+        os.makedirs(args.store.dir, exist_ok=True)
+        with open(args.store.path, "w") as f:
+            f.write("{oops")
+    assert args.store.commit() is None
+    assert args.store.ask("k", lambda: True) is True
+    assert capsys.readouterr().err.count("couldn't save") == 2
