@@ -63,6 +63,8 @@ def forget(key, root=None):
 
 
 class Store:
+    pending: tuple = ({}, ())   # (typed, unsave) flags commit() will write
+
     def __init__(self, key, root=None):
         self.key = key
         self.dir = store_dir(key, root)
@@ -113,8 +115,20 @@ class Store:
     def flags(self):
         return {k: v for k, v in self.data["flags"].items() if k in SAVED_FLAGS}
 
-    def remember_flags(self, flags):
-        self._update("flags", lambda _: dict(flags))
+    def keep(self, typed, unsave=()):
+        """Hold this launch's flag changes until commit()."""
+        self.pending = (typed, unsave)
+
+    def commit(self):
+        """Write the flag changes, once the launch has worked: a mistyped image
+        or a clashing mount is never saved. -> the flags now saved if they
+        changed, else None."""
+        typed, unsave = self.pending
+        if not (typed or unsave):
+            return None
+        before = self.flags()
+        self._update("flags", lambda old: merge_flags(old, typed, unsave))
+        return self.flags() if self.flags() != before else None
 
     # -- prompt answers -------------------------------------------------------------
     def remembered(self, key):
@@ -148,6 +162,9 @@ class NullStore:
     def ask(self, key, ask, *a):
         return ask(*a)
 
+    def commit(self):
+        return None
+
 
 def of(args):
     """The store a launch uses (set by cli.main; a null one when absent)."""
@@ -159,23 +176,16 @@ def digest(*parts):
     return hashlib.sha256("\0".join(map(str, parts)).encode()).hexdigest()[:16]
 
 
-# -- applying saved flags to parsed arguments ----------------------------------
-def _convert(parser, dest, value, warn=print):
-    """Saved JSON back to what argparse would have produced, so a saved value
-    is validated by the same `type` a typed one is. A saved list item that no
-    longer validates (a mount whose directory is gone) is dropped with a
-    warning rather than blocking every launch."""
-    act = next((x for x in parser._actions if x.dest == dest), None)
-    conv = (act.type if act and act.type else (lambda v: v))
-    if not isinstance(value, list):
-        return conv(value) if isinstance(value, str) else value
-    out = []
-    for v in value:
-        try:
-            out.append(conv(v))
-        except (argparse.ArgumentTypeError, ValueError) as e:
-            warn(f"warning: saved --{dest.replace('_', '-')} {v!r} dropped: {e}")
-    return out
+# -- saved flags and typed ones ------------------------------------------------- #
+def typed_flags(parser, argv):
+    """The SAVED_FLAGS that are on the command line, parsed. Comparing with the
+    defaults can't tell: a default may be typed, and `--disk-size 0` is None.
+    Changes `parser`'s defaults, so pass one made for this."""
+    for action in parser._actions:
+        if action.dest in SAVED_FLAGS:
+            action.default = argparse.SUPPRESS
+    return {k: v for k, v in vars(parser.parse_args(argv)).items()
+            if k in SAVED_FLAGS}
 
 
 def _jsonable(value):
@@ -186,23 +196,60 @@ def _jsonable(value):
     return value
 
 
-def apply_saved(parser, args, saved):
-    """Fill in flags the command line left at their default from `saved`
-    (list flags are joined). Returns the flags in force, to save back."""
-    in_force = {}
-    for dest in SAVED_FLAGS:
-        if not hasattr(args, dest):
+def _replaces(dest, new, old):
+    """Whether a typed list item takes a saved one's place: the same USB
+    device, or a mount (`source:path:mode`) on an overlapping container path."""
+    if dest != "mount":
+        return new == old
+    a, b = (s.split(":")[1:2] for s in (new, old))
+    if not (a and b):                   # hand-edited, without a container path
+        return new == old
+    a, b = a[0] + "/", b[0] + "/"
+    return a.startswith(b) or b.startswith(a)
+
+
+def merge_flags(saved, typed, unsave=()):
+    """The flags to keep, in their JSON form: `saved` without `unsave`, with
+    what was typed on top."""
+    flags = {k: v for k, v in saved.items()
+             if k in SAVED_FLAGS and k not in unsave}
+    for dest, value in typed.items():
+        value = _jsonable(value)
+        if isinstance(value, list):
+            value = [old for old in flags.get(dest, [])
+                     if not any(_replaces(dest, new, old) for new in value)
+                     ] + value
+        flags[dest] = value
+    # asking for a mount or device turns a saved "none of those" off again
+    for dest, off in (("mount", "no_mounts"), ("usb", "no_usb")):
+        if dest in typed and off not in typed:
+            flags.pop(off, None)
+    return flags
+
+
+def _convert(parser, dest, value, warn=print):
+    """Saved JSON back to what argparse would have produced, so a saved value
+    is validated by the same `type` a typed one is. A saved list item that no
+    longer validates (a mount whose directory is gone) is skipped with a
+    warning rather than blocking every launch."""
+    act = next((x for x in parser._actions if x.dest == dest), None)
+    conv = (act.type if act and act.type else (lambda v: v))
+    if not isinstance(value, list):
+        return conv(value) if isinstance(value, str) else value
+    out = []
+    for v in value:
+        try:
+            out.append(conv(v))
+        except (argparse.ArgumentTypeError, ValueError) as e:
+            warn(f"warning: saved --{dest.replace('_', '-')} {v!r} skipped: {e}")
+    return out
+
+
+def apply_flags(parser, args, flags, typed):
+    """Set `args` from `flags` (see merge_flags). $CLAUDE_SANDBOX_MODEL, like a
+    typed --model, beats the saved one."""
+    for dest, value in flags.items():
+        if (dest == "model" and dest not in typed
+                and os.environ.get("CLAUDE_SANDBOX_MODEL")):
             continue
-        default, given = parser.get_default(dest), getattr(args, dest)
-        if isinstance(given, list):
-            old = _convert(parser, dest, saved.get(dest, []))
-            merged = list(old) + [g for g in given if g not in old]
-            setattr(args, dest, merged)
-            if merged:
-                in_force[dest] = _jsonable(merged)
-        else:
-            if given == default and dest in saved:
-                setattr(args, dest, _convert(parser, dest, saved[dest]))
-            if getattr(args, dest) != default:
-                in_force[dest] = _jsonable(getattr(args, dest))
-    return in_force
+        setattr(args, dest, _convert(parser, dest, value))

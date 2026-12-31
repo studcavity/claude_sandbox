@@ -95,10 +95,10 @@ def refresh_images(args):
     return 0
 
 
-def open_store(parser, args):
-    """Attach this repo's config store as `args.store`: saved flags fill in
-    what the command line left at its default, and the flags in force are
-    saved back (see repo_config). Nothing happens without a repo, or with
+def open_store(parser, args, argv):
+    """Attach this repo's config store as `args.store` and apply its saved
+    flags; what is on the command line (`argv`) wins and is saved once the
+    launch works (see repo_config). Nothing happens without a repo, or with
     --no-saved-config."""
     args.store = None
     key = repo_config.key_of(args)
@@ -110,12 +110,13 @@ def open_store(parser, args):
     if args.refresh_images or args.land_all:
         return
     store = repo_config.Store(key)
-    flags = repo_config.apply_saved(parser, args, store.flags())
-    if flags != store.flags():
-        store.remember_flags(flags)
-        log(f"saved flags for {key}: {flags} ({store.path})")
-    elif flags:
-        log(f"using saved flags for {key}: {flags}")
+    typed = repo_config.typed_flags(options.build_parser(), argv)
+    flags = repo_config.merge_flags(store.flags(), typed, args.unsave)
+    repo_config.apply_flags(parser, args, flags, typed)
+    reused = {k: v for k, v in flags.items() if k not in typed}
+    if reused:
+        log(f"using saved flags for {key}: {reused} (--unsave FLAG drops one)")
+    store.keep(typed, args.unsave)
     args.store = store
 
 
@@ -129,7 +130,7 @@ def main(argv=None):
     if args.claude_md and not os.path.isfile(args.claude_md):
         p.error(f"--claude-md: no such file: {args.claude_md}")
     try:
-        open_store(p, args)
+        open_store(p, args, argv)
     except (ValueError, argparse.ArgumentTypeError, OSError) as e:
         p.error(str(e))
 
@@ -266,6 +267,9 @@ def _launch(args):
             box.install_skills()
             box.install_session_docs()
             box.write_claude_md(workdir)
+        saved = box.store.commit()      # everything before the session worked
+        if saved is not None:
+            log(f"saved flags for {box.store.key}: {saved} ({box.store.path})")
         with timing.stage("session (interactive)"):
             box.session(workdir)
     except KeyboardInterrupt:

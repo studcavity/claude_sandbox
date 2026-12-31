@@ -47,58 +47,113 @@ def test_null_store_always_asks():
     assert len(calls) == 2
 
 
-def test_saved_flags_apply_and_command_line_wins():
-    p, args = parse(["o/r", "--nesting", "--model", "opus", "--tmux"])
-    flags = repo_config.apply_saved(p, args, {})
-    assert flags == {"nesting": True, "model": "opus", "tmux": True}
-    p, args = parse(["o/r", "--model", "haiku"])
-    flags = repo_config.apply_saved(p, args, flags)
+def launch(*argv, ok=True):
+    """open_store as main() does it; ok=True: the launch then worked."""
+    p, args = parse(["o/r", *argv])
+    args.repo = "o/r"
+    cli.open_store(p, args, ["o/r", *argv])
+    if ok and args.store:
+        args.store.commit()
+    return args
+
+
+def saved():
+    return Store("o/r").flags()
+
+
+def test_saved_flags_apply_and_command_line_wins(root):
+    launch("--nesting", "--model", "opus", "--tmux")
+    assert saved() == {"nesting": True, "model": "opus", "tmux": True}
+    args = launch("--model", "haiku")
     assert args.nesting and args.tmux       # remembered
     assert args.model == "haiku"            # command line wins
-    assert flags["model"] == "haiku"
+    assert saved()["model"] == "haiku"
 
 
-def test_one_off_flags_are_not_saved():
-    p, args = parse(["o/r", "--shell", "--name", "x", "--rebuild", "--timings"])
-    assert repo_config.apply_saved(p, args, {}) == {}
+@pytest.mark.parametrize("flag, dest, first, then", [
+    ("--model", "model", "opus", options.DEFAULT_MODEL),
+    ("--disk-size", "disk_size", "60GiB", options.DEFAULT_DISK_SIZE),
+    ("--disk-size", "disk_size", "60GiB", "0"),
+])
+def test_a_typed_value_wins_even_if_it_looks_like_no_value(root, flag, dest,
+                                                          first, then):
+    launch(flag, first)
+    want = None if then == "0" else then
+    assert getattr(launch(flag, then), dest) == want
+    assert getattr(launch(), dest) == want
 
 
-def test_saved_mounts_join_and_vanished_ones_drop(tmp_path, capsys):
-    keep, gone = tmp_path / "keep", tmp_path / "gone"
-    keep.mkdir()
+def test_the_model_variable_beats_the_saved_model(root, monkeypatch):
+    launch("--model", "opus")
+    monkeypatch.setenv("CLAUDE_SANDBOX_MODEL", "haiku")
+    assert launch().model == "haiku"
+    assert launch("--model", "sonnet").model == "sonnet"
+
+
+def test_one_off_and_blanket_approval_flags_are_not_saved(root):
+    """--allow-* approves requests not made yet, so it must be typed each time."""
+    launch("--shell", "--name", "x", "--rebuild", "--timings",
+           "--allow-nesting", "--allow-mounts", "--allow-files")
+    assert saved() == {}
+    Store("o/r")._update("flags", lambda _: {"allow_mounts": True})
+    assert not launch().allow_mounts
+
+
+def test_flags_are_saved_only_once_the_launch_works(root):
+    launch("--image", "images:typo", ok=False)
+    assert saved() == {}
+
+
+def test_unsave_drops_one_flag(root):
+    launch("--tmux", "--no-pr")
+    args = launch("--unsave", "tmux")
+    assert not args.tmux and args.no_pr
+    assert saved() == {"no_pr": True}
+    assert launch("--unsave", "no-pr").no_pr is False and saved() == {}
+
+
+def test_a_typed_mount_replaces_the_saved_one_it_overlaps(root, tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    launch("--mount", f"{a}:/mnt/d", "--mount", f"{b}:/mnt/other")
+    args = launch("--mount", f"{a}:/mnt/d:rw")          # the mode changed
+    assert [(m.path, m.mode) for m in args.mount] == [("/mnt/other", "ro"),
+                                                      ("/mnt/d", "rw")]
+    args = launch("--mount", f"{b}:/mnt/d/sub")         # nested: also clashes
+    assert [m.path for m in args.mount] == ["/mnt/other", "/mnt/d/sub"]
+    assert saved()["mount"] == [f"{b}:/mnt/other:ro", f"{b}:/mnt/d/sub:ro"]
+
+
+def test_a_missing_mount_is_skipped_but_stays_saved(root, tmp_path, capsys):
+    gone = tmp_path / "gone"
     gone.mkdir()
-    spec = f"{keep}:/mnt/keep:rw"
-    p, args = parse(["o/r", "--mount", spec])
-    assert repo_config.apply_saved(p, args, {})["mount"] == [spec]
+    launch("--mount", str(gone))
     gone.rmdir()
-    p, args = parse(["o/r", "--mount", spec])
-    flags = repo_config.apply_saved(
-        p, args, {"mount": [spec, f"{gone}:/mnt/gone:ro"]})
-    assert [m.path for m in args.mount] == ["/mnt/keep"]
-    assert "dropped" in capsys.readouterr().out
-    assert flags["mount"] == [spec]
+    assert launch().mount == []
+    assert "skipped" in capsys.readouterr().out
+    assert saved()["mount"] == [f"{gone}:/mnt/gone:ro"]
 
 
-def test_saved_size_goes_through_the_same_validator():
-    p, args = parse(["o/r"])
-    repo_config.apply_saved(p, args, {"disk_size": "50GiB"})
-    assert args.disk_size == "50GiB"
-    p, args = parse(["o/r"])
+def test_asking_for_a_mount_or_device_drops_a_saved_no(root, tmp_path):
+    launch("--no-mounts", "--no-usb")
+    args = launch("--mount", str(tmp_path), "--usb", "2e8a:000c")
+    assert not args.no_mounts and not args.no_usb
+    assert not {"no_mounts", "no_usb"} & set(saved())
+
+
+def test_a_saved_value_is_validated_like_a_typed_one(root):
+    Store("o/r")._update("flags", lambda _: {"disk_size": "lots"})
     with pytest.raises(argparse.ArgumentTypeError):
-        repo_config.apply_saved(p, args, {"disk_size": "lots"})
+        launch()
 
 
 def test_open_store_saves_then_reuses_then_forgets(root):
-    def run(*argv):
-        p, args = parse(["o/r", *argv])
-        args.repo = "o/r"
-        cli.open_store(p, args)
-        return args
-    run("--nesting")
-    assert run().nesting is True
-    off = run("--no-saved-config")
+    launch("--nesting")
+    assert launch().nesting is True
+    off = launch("--no-saved-config")
     assert off.nesting is False and off.store is None
-    gone = run("--forget-config")
+    gone = launch("--forget-config")
     assert gone.nesting is False and not os.path.exists(gone.store.path)
 
 
@@ -120,26 +175,12 @@ def test_corrupt_store_is_an_error_not_a_silent_reset(root):
         Store("o/r")
 
 
-def test_blanket_approvals_are_never_saved():
-    """--allow-* approves requests not made yet, so it must be typed each time."""
-    allows = ["--allow-nesting", "--allow-mounts", "--allow-files"]
-    p, args = parse(["o/r", *allows])
-    assert repo_config.apply_saved(p, args, {}) == {}
-    p, args = parse(["o/r"])
-    repo_config.apply_saved(p, args, {"allow_nesting": True,
-                                      "allow_mounts": True,
-                                      "allow_files": True})
-    assert not (args.allow_nesting or args.allow_mounts or args.allow_files)
-
-
 def test_forget_config_repairs_a_corrupt_store(root):
     s = Store("o/r")
     os.makedirs(s.dir)
     with open(s.path, "w") as f:
         f.write("{nope")
-    p, args = parse(["o/r", "--forget-config"])
-    args.repo = "o/r"
-    cli.open_store(p, args)
+    launch("--forget-config", ok=False)
     assert not os.path.exists(s.path)
 
 
@@ -152,7 +193,8 @@ def test_forget_config_and_no_saved_config_clash():
 def test_a_save_keeps_what_another_session_saved(root):
     first, second = Store("o/r"), Store("o/r")     # both loaded before either saves
     first.remember("a", True)
-    second.remember_flags({"tmux": True})
+    second.keep({"tmux": True})
+    second.commit()
     second.remember("b", False)
     now = Store("o/r")
     assert (now.remembered("a"), now.remembered("b")) == (True, False)
