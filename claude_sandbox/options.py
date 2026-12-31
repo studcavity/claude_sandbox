@@ -323,9 +323,9 @@ def build_parser():
                    help="ignore this repo's saved flags, answers and deps/host "
                         "files for this launch, and save nothing")
     p.add_argument("--forget-config", action="store_true",
-                   help="delete everything saved for this repo (flags, "
-                        "remembered answers, local deps/host files), then "
-                        "launch as if it had never been run")
+                   help="delete this repo's saved flags and remembered "
+                        "answers before launching (deps/host files you put in "
+                        "its store stay)")
     p.add_argument("--unsave", action="append", default=[], metavar="FLAG",
                    type=lambda s: s.lstrip("-").replace("-", "_"),
                    choices=repo_config.SAVED_FLAGS,

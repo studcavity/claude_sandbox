@@ -113,7 +113,7 @@ def open_store(parser, args, argv):
         return
     if args.forget_config:          # first: the store may be unreadable
         repo_config.forget(key)
-        log(f"forgot everything saved for {key}")
+        log(f"forgot the saved flags and answers for {key}")
     store = repo_config.Store(key)
     if args.refresh_images or args.land_all:
         args.store = store      # they read its files; flags are as typed
