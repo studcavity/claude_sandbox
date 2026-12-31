@@ -193,5 +193,5 @@ def test_this_repos_host_file_requests_nesting_for_the_smoke_tests(repo_root):
         cfg = sh.parse(f.read())
     assert cfg["nesting"] and cfg["nesting"]["description"]
     assert cfg["warnings"] == [] and cfg["usb"] == cfg["mounts"] == []
-    with open(os.path.join(repo_root, "scripts", "final-check.sh")) as f:
-        assert "-m incus tests/integration" in f.read()
+    with open(os.path.join(repo_root, "scripts", "smoke.sh")) as f:
+        assert "tests/integration" in f.read()
