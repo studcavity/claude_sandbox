@@ -538,3 +538,12 @@ def test_recheck_propagates_a_failed_check(monkeypatch):
     monkeypatch.setattr(sl, "gh_api", failing)
     with pytest.raises(GitHubError):
         sl.recheck("o/r", {"sbx/s/work": ()})
+
+
+def test_a_branch_whose_pr_exists_is_not_reported_held(monkeypatch):
+    api = Api(main_cmp(cmp_(files=[".github/workflows/x.yml"])),
+              pulls=[{"number": 7, "html_url": "https://github.com/o/r/pull/7"}])
+    monkeypatch.setattr(sl, "gh_api", api)
+    (r,) = sl.land("o/r", "s")
+    assert (r.outcome, r.hits) == ("exists", (".github/workflows/x.yml",))
+    assert not api.posted

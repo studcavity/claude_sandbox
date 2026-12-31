@@ -748,6 +748,8 @@ def ci(world, monkeypatch):
                      "base": {"ref": "main"}}]
         if method == "POST" and path.endswith("/pulls"):
             state["opened"] = True
+        if method == "PATCH" and "/pulls/" in path:
+            state["opened"] = False   # a closed PR is no longer listed open
         return fake(method, path, body, raw)
     for mod in (bg, sessions, github_land, github_gh):
         monkeypatch.setattr(mod, "gh_api", gh)
@@ -854,3 +856,29 @@ def test_a_push_that_adds_a_workflow_closes_the_pr_after_the_resume(ci):
         ("DELETE", "/repos/o/r/keys/5"))
     assert methods.count(("PATCH", "/repos/o/r/pulls/7")) == 1
     assert methods.count(("POST", "/repos/o/r/pulls")) == 1
+
+
+def test_an_approved_privileged_branch_is_not_held_again_at_exit(ci, monkeypatch, capsys):
+    """The PR was opened early after a yes; landing again (after a CI resume and
+    at exit) must find it, keep watching it and post its provenance."""
+    from claude_sandbox import provenance
+    ci.results = [[run_("completed", "failure")], [run_("completed", "failure")],
+                  [run_("completed", "success")]]
+    ci.compare_files = lambda n: [{"filename": ".github/workflows/tests.yml"}]
+    asked, posted = [], []
+    monkeypatch.setattr(bg, "confirm_held",
+                        lambda branch, detail: asked.append(branch) or True)
+    monkeypatch.setattr(provenance, "post_session",
+                        lambda repo, landed, **k: posted.extend(landed) or [])
+    assert cs.main(argv(ci.world)) == 0
+    assert asked == [BR]
+    assert [(r.branch, r.outcome) for r in posted] == [(BR, "exists")]
+    assert "HELD" not in capsys.readouterr().err
+
+
+def test_a_pr_that_could_not_be_closed_is_warned_about_again_at_exit(monkeypatch, make_args):
+    be = bg.GitHubBackend(make_args(repo="o/r"))
+    monkeypatch.setattr(github_land, "recheck",
+                        lambda repo, base: [(BR, [".github/x.yml"], False)])
+    be.recheck_sensitive()
+    assert "CLOSE ITS PR BY HAND" in be.host_warnings[0]

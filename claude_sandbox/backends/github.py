@@ -536,10 +536,13 @@ class GitHubBackend(Backend):
         for branch, hit, closed in github_land.recheck(
                 self.args.repo, self.land_baseline):
             self.land_baseline.pop(branch, None)
-            log(f"WARNING: {github_land.clean_text(branch, 120)} now touches "
-                f"{github_land.clean_text(', '.join(hit), 300)}; "
-                + ("its PR was closed. Review the branch by hand."
-                   if closed else "CLOSE ITS PR BY HAND."))
+            msg = (f"{github_land.clean_text(branch, 120)} now touches "
+                   f"{github_land.clean_text(', '.join(hit), 300)}; "
+                   + ("its PR was closed. Review the branch by hand."
+                      if closed else "CLOSE ITS PR BY HAND."))
+            log(f"WARNING: {msg}")
+            if not closed:   # the exit summary would otherwise just say "open"
+                self.host_warnings.append(msg)
 
     def land(self, session_id):
         """Open PRs for this session's pushed branches (host-side, with the
