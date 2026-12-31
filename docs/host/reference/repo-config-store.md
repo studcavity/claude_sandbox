@@ -38,7 +38,8 @@ repo asks, including requests it has not made yet.
 - `--unsave FLAG` forgets one saved flag (`--unsave tmux`, `--unsave mount`).
 - `--mount` and `--usb` add to the saved list. A mount replaces a saved one on
   the same (or an overlapping) container path. Typing either also drops a saved
-  `--no-mounts` or `--no-usb`.
+  `--no-mounts` or `--no-usb`, as `--allow-mounts` and `--allow-files` drop a
+  saved `--no-mounts` and `--no-files`.
 - Flags are saved only once a launch gets as far as starting the session.
 - A saved mount whose directory is missing is skipped with a warning, and stays
   saved.

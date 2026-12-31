@@ -136,11 +136,21 @@ def test_a_missing_mount_is_skipped_but_stays_saved(root, tmp_path, capsys):
     assert saved()["mount"] == [f"{gone}:/mnt/gone:ro"]
 
 
-def test_asking_for_a_mount_or_device_drops_a_saved_no(root, tmp_path):
-    launch("--no-mounts", "--no-usb")
-    args = launch("--mount", str(tmp_path), "--usb", "2e8a:000c")
-    assert not args.no_mounts and not args.no_usb
-    assert not {"no_mounts", "no_usb"} & set(saved())
+@pytest.mark.parametrize("off, asking", [
+    ("no_mounts", ["--mount", "/"+"usr:/mnt/usr"]),
+    ("no_mounts", ["--allow-mounts"]),
+    ("no_usb", ["--usb", "2e8a:000c"]),
+    ("no_files", ["--allow-files"]),
+])
+def test_asking_for_something_drops_a_saved_no(root, off, asking):
+    launch("--" + off.replace("_", "-"))
+    assert getattr(launch(*asking), off) is False
+    assert off not in saved()
+
+
+def test_a_typed_no_still_beats_the_allow_flag(root):
+    assert launch("--allow-mounts", "--no-mounts").no_mounts is True
+    assert saved() == {"no_mounts": True}
 
 
 def test_a_saved_value_is_validated_like_a_typed_one(root):
