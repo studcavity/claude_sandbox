@@ -15,8 +15,8 @@ the host, including one that also has a GitHub remote. For code that is not on G
 network, point the launcher at a git repository on the host:
 
 ```
-./run.sh --local ~/src/proj [--base BRANCH]   # default base: the checked-out branch
-./run.sh --local ~/src/proj --recover         # after a crash: import what was left
+csbx --local ~/src/proj [--base BRANCH]   # default base: the checked-out branch
+csbx --local ~/src/proj --recover         # after a crash: import what was left
 ```
 
 The design and its alternatives are in

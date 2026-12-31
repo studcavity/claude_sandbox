@@ -8,13 +8,16 @@ sources:
   - id: cli
     resource: https://github.com/studcavity/claude_sandbox/blob/main/claude_sandbox/options.py
     title: Launcher options and defaults
-  - id: run
-    resource: https://github.com/studcavity/claude_sandbox/blob/main/run.sh
-    title: run.sh entry shim
+  - id: pyproject
+    resource: https://github.com/studcavity/claude_sandbox/blob/main/pyproject.toml
+    title: The csbx entry point and packaging
 ---
 
 # Requirements
 
+- A **Linux** host: csbx drives Incus and does not support other systems.
+- `uv`, to install csbx ([Install and update](install-and-update.md)); it fetches
+  Python 3.12+ if the host has none.
 - `incus` installed and initialised, with your user in the `incus-admin` group.
 - Firewall rules for the Incus bridge if you use ufw:
   `sudo ufw allow in on <bridge>`, `sudo ufw route allow in on <bridge>`,
@@ -29,16 +32,17 @@ sources:
 
 # Launching
 
-The backend is chosen **per launch**, not by the repository: `./run.sh <repository>`
-starts a GitHub session (deploy key, PRs) and `./run.sh --local <path>` starts a local
+The backend is chosen **per launch**, not by the repository: `csbx <repository>`
+starts a GitHub session (deploy key, PRs) and `csbx --local <path>` starts a local
 one (no credential, branches imported for review). The same repository can be launched
 either way, and the session is told which one it got. Pages in these docs say when they
 apply to only one.
 
 ```
-./run.sh <repository> [flags]    # same as: python3 claude_sandbox/__main__.py ...
-./run.sh --setup-token           # one-time Claude login token
-./run.sh --help                  # every flag, with its default
+csbx <repository> [flags]    # same as: python -m claude_sandbox ...
+csbx --setup-token           # one-time Claude login token
+csbx --help                  # every flag, with its default
+csbx --version               # the installed release
 ```
 
 `<repository>` is a bare name (looked up under `--github-user`) or
@@ -52,10 +56,9 @@ mentions the ones that need explaining.
 
 On every launch the program:
 
-1. creates `./venv` from `requirements.txt` if needed (reinstalling only when
-   that file changed) and re-runs itself inside it;
-2. checks whether this checkout is behind upstream and, on a terminal, offers
-   `git pull --ff-only` (`--no-update-check` skips it);
+1. checks GitHub Releases for a newer csbx and, on a terminal, offers to install
+   it and restart (`--no-update-check` skips it; see [Install and
+   update](install-and-update.md));
 3. checks through `gh` that you are logged in as `--github-user`
    (`--no-user-check` skips it).
 
@@ -72,7 +75,7 @@ passed as `claude --model <MODEL>`, so `/model` still works in the session.
 
 # Claude login
 
-Run `./run.sh --setup-token` once to avoid `/login` in every session. It starts
+Run `csbx --setup-token` once to avoid `/login` in every session. It starts
 a throwaway sandbox (no GitHub key, no clone) and runs `claude setup-token`.
 Sign in through the browser link and paste the token at the hidden prompt. It
 is saved to `~/.config/claude_sandbox/oauth_token` (mode 600; `--token-file`

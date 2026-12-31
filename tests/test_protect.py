@@ -16,7 +16,7 @@ from claude_sandbox.github import protect
 
 @pytest.fixture
 def base(repo_root):
-    return sp.load_ruleset(os.path.join(repo_root, "rulesets",
+    return sp.load_ruleset(os.path.join(repo_root, "claude_sandbox", "data", "rulesets",
                                         "protect-main.json"))
 
 
@@ -555,7 +555,7 @@ def test_required_actions_checks_are_pinned_to_github_actions():
 
 
 def test_linear_history_is_not_something_the_launcher_initialises(repo_root):
-    base = sp.load_ruleset(os.path.join(repo_root, "rulesets",
+    base = sp.load_ruleset(os.path.join(repo_root, "claude_sandbox", "data", "rulesets",
                                         "protect-main.json"))
     assert "required_linear_history" not in {r["type"] for r in base["rules"]}
     assert "linear" not in " ".join(sp.describe(base, "main"))

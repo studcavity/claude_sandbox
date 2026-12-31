@@ -492,7 +492,7 @@ def _render(repo_root, devices, visible=""):
 # Every character of the rendered CLAUDE.md is loaded into every session's
 # context. The budget is ~6k tokens with room for long per-session notes;
 # before raising it, move detail into an on-demand reference file
-# (the session docs under docs/session/ are the model) or cut it.
+# (the session docs under claude_sandbox/data/session_docs/ are the model) or cut it.
 CLAUDE_MD_BUDGET_CHARS = 15_000
 
 
@@ -603,11 +603,11 @@ def test_template_documents_setup_and_the_hazard_guard(repo_root):
     guard = '[ -f /etc/claude-sandbox ] || '
     assert guard in t and "never weaken one" in t   # the invariant is always loaded
     assert shell.SANDBOX_MARKER == "/etc/claude-sandbox"
-    page = " ".join(open(os.path.join(repo_root, "docs", "session", "common",
+    page = " ".join(open(os.path.join(repo_root, "claude_sandbox", "data", "session_docs", "common",
                                       "hazard-guard.md")).read().split())
     assert guard in page and "sudo" in page and "rm -rf" in page
     assert "never weaken or remove an existing guard" in page
-    ref = open(os.path.join(repo_root, "docs", "session", "common", "deps-file.md")).read()
+    ref = open(os.path.join(repo_root, "claude_sandbox", "data", "session_docs", "common", "deps-file.md")).read()
     assert "\nsetup:" in ref and "idempotent" in ref
 
 
@@ -785,7 +785,7 @@ def test_main_builds_the_base_from_the_repos_image(main_env, monkeypatch):
 
 
 def test_template_documents_image_key(repo_root):
-    t = open(os.path.join(repo_root, "docs", "session", "common", "deps-file.md")).read()
+    t = open(os.path.join(repo_root, "claude_sandbox", "data", "session_docs", "common", "deps-file.md")).read()
     assert "\nimage: images:ubuntu/24.04" in t and "--image" in t
 
 
@@ -844,7 +844,7 @@ def test_claude_md_stresses_ephemeral_session(repo_root):
 def test_claude_md_documents_commit_message_followups(repo_root):
     md = _render(repo_root, [])
     assert "Follow-up:" in md and "commit-messages.md" in md
-    page = open(os.path.join(repo_root, "docs", "session", "common", "commit-messages.md")).read()
+    page = open(os.path.join(repo_root, "claude_sandbox", "data", "session_docs", "common", "commit-messages.md")).read()
     assert "git log --grep='Follow-up'" in page
 
 
@@ -979,7 +979,7 @@ def test_the_prompt_names_the_backend_and_the_docs_path(make_args, monkeypatch):
 
 def test_ruleset_file_requires_pull_requests_and_blocks_rewrites(repo_root):
     import json
-    rs = json.load(open(os.path.join(repo_root, "rulesets",
+    rs = json.load(open(os.path.join(repo_root, "claude_sandbox", "data", "rulesets",
                                      "protect-main.json")))
     types = {r["type"] for r in rs["rules"]}
     assert {"pull_request", "non_fast_forward", "deletion"} <= types
@@ -997,7 +997,7 @@ def test_the_session_end_never_files_issues(make_args, monkeypatch):
 
 
 def test_template_asks_for_a_todo_file_per_issue(repo_root):
-    t = open(os.path.join(repo_root, "docs", "session", "github", "follow-up-requests.md")).read()
+    t = open(os.path.join(repo_root, "claude_sandbox", "data", "session_docs", "github", "follow-up-requests.md")).read()
     assert "`todo/<name>.md`" in t and "first heading is the" in t
     assert "fresh agent" in t
     for gone in ("Sandbox-Action", "random", "<YYYYMMDD>", "secrets.token_hex"):
@@ -1005,7 +1005,7 @@ def test_template_asks_for_a_todo_file_per_issue(repo_root):
 
 
 def test_template_says_the_todo_brief_describes_but_does_not_dictate(repo_root):
-    t = " ".join(open(os.path.join(repo_root, "docs", "session", "github", "follow-up-requests.md")).read().split())
+    t = " ".join(open(os.path.join(repo_root, "claude_sandbox", "data", "session_docs", "github", "follow-up-requests.md")).read().split())
     assert "describe a problem and some potential solutions" in t
     assert "NOT a work order" in t and "do not dictate" in t
 
@@ -1058,20 +1058,21 @@ def test_the_checker_script_imports_only_portable(repo_root):
     assert ours and all(n.startswith("claude_sandbox.portable") for n in ours)
 
 
-def test_session_tool_files_are_the_script_the_portable_package_and_an_executable_wrapper(repo_root):
+def test_session_tool_files_are_the_portable_package_and_an_executable_wrapper(repo_root):
     import glob
     files = session_tool.session_tool_files(repo_root)
     paths = [p for p, _, _ in files]
     portable = sorted(os.path.basename(f) for f in glob.glob(
         os.path.join(repo_root, "claude_sandbox", "portable", "*.py")))
     d = session_tool.SESSION_TOOL_DIR
-    assert paths == ([f"{d}/scripts/sandbox_check.py", f"{d}/claude_sandbox/__init__.py"]
+    assert paths == ([f"{d}/claude_sandbox/__init__.py"]
                      + [f"{d}/claude_sandbox/portable/{n}" for n in portable]
                      + [session_tool.SESSION_TOOL_BIN])
     modes = {p: m for p, _, m in files}
-    assert modes[session_tool.SESSION_TOOL_BIN] == "0755" and modes[paths[0]] == "0755"
-    assert modes[paths[1]] == "0644"
-    assert files[0][1].startswith(b'"""sandbox_check.py')
+    assert modes[session_tool.SESSION_TOOL_BIN] == "0755"
+    assert all(m == "0644" for p, m in modes.items() if p != session_tool.SESSION_TOOL_BIN)
+    # no scripts/ directory: an installed wheel doesn't have one
+    assert not [p for p in paths if "/scripts/" in p]
 
 
 class ArgvBox:
@@ -1104,8 +1105,7 @@ def test_install_session_tools_is_two_execs_and_one_tar_stream(make_args, monkey
         members = {m.name: m for m in tar.getmembers()}
         assert set(members) == {p.lstrip("/") for p, _, _ in session_tool.session_tool_files(repo_root)}
         wrapper = members[session_tool.SESSION_TOOL_BIN.lstrip("/")]
-        assert wrapper.mode == 0o755 and members[
-            f"{session_tool.SESSION_TOOL_DIR.lstrip('/')}/scripts/sandbox_check.py"].mode == 0o755
+        assert wrapper.mode == 0o755
         assert all(m.uid == 0 and m.gid == 0 and m.mtime == 0 for m in members.values())
         assert tar.extractfile(wrapper).read() == session_tool.SESSION_TOOL_WRAPPER.encode()
 
@@ -1166,6 +1166,16 @@ def test_the_installed_wrapper_really_lints_a_clones_commits(repo_root, tmp_path
     assert bad.returncode == 1 and "::error::" in bad.stdout and "fixup" in bad.stdout
     # arguments pass straight through to the checker
     assert "usage" in sh("sh", str(wrapper), "--help", cwd=clone, env=env).stdout
+
+    # A repo that carries its own claude_sandbox/ package (this one does) must not
+    # shadow the installed checker: `python -m` would otherwise import it first.
+    evil = clone / "claude_sandbox" / "portable"
+    evil.mkdir(parents=True)
+    (clone / "claude_sandbox" / "__init__.py").write_text("")
+    (evil / "__init__.py").write_text("")
+    (evil / "check.py").write_text("raise SystemExit('the repo shadowed the checker')\n")
+    shadowed = sh("sh", str(wrapper), "--help", cwd=clone, env=env, check=False)
+    assert "shadowed" not in shadowed.stdout + shadowed.stderr and "usage" in shadowed.stdout
 
 
 # --- batched container scripts (plan 1d), executed for real ------------------------ #

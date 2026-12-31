@@ -1,26 +1,48 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-sandbox"
-version = "0.0.0"  # not published: the version only exists so pip can install the checkout
+# The version is the git tag the release is built from (v1.2.3 -> 1.2.3); see
+# [tool.setuptools_scm] and docs/dev/architecture/releasing.md.
+dynamic = ["version", "dependencies"]
 description = "Run a Claude Code session in a throwaway Incus/LXD container"
 requires-python = ">=3.12"
-# requirements.txt stays the one list: the launcher's venv bootstrap hashes it.
-dynamic = ["dependencies"]
+classifiers = ["Operating System :: POSIX :: Linux"]  # Linux hosts only (incus)
+readme = "README.md"
 
+[project.urls]
+Homepage = "https://github.com/studcavity/claude_sandbox"
+Releases = "https://github.com/studcavity/claude_sandbox/releases"
+
+# requirements.txt stays the one list: `uv sync`, pip and the wheel all read it.
 [project.scripts]
-claude-sandbox = "claude_sandbox.cli:main"
+csbx = "claude_sandbox.cli:main"
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
 
+[tool.setuptools_scm]
+# A checkout without tags (shallow clone, tarball) still builds; such a version
+# is never compared against a release (see update.py: a checkout doesn't update).
+fallback_version = "0.0.0"
+
 [tool.setuptools.packages.find]
 include = ["claude_sandbox*"]
+exclude = ["claude_sandbox.data.skills*"]  # data, not packages
 
 [tool.setuptools.package-data]
-claude_sandbox = ["data/*.md", "data/templates/*.md"]
+# Everything the launcher reads at run time (paths.DATA). The skills are git
+# submodules in a checkout; the release build initialises them first so they
+# are vendored here at the pinned commit (tests/test_packaging.py checks).
+claude_sandbox = [
+    "data/*.md",
+    "data/templates/*.md",
+    "data/rulesets/*.json",
+    "data/session_docs/*/*.md",
+    "data/skills/**/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -10,7 +10,7 @@ GitHub is scoped by that name:
 
 A deploy key can push to any branch, so the branch prefix is a convention the
 session is told to follow, not a permission. What actually protects the
-default branch is a GitHub ruleset (see `rulesets/protect-main.json`);
+default branch is a GitHub ruleset (see `data/rulesets/protect-main.json`);
 `check_protection` only *reports* whether one is in place.
 
 Pure helpers plus thin gh_api callers; no dependency on the rest of the
@@ -146,7 +146,7 @@ def protection_warning(branch, rule_types, classic_requires_pr):
     return (f"`{branch}` does not require pull requests, so any session's "
             "deploy key (including a prompt-injected one) can push straight "
             "to it and concurrent sessions can race each other. Apply "
-            "rulesets/protect-main.json (see docs/host/security/branch-protection.md)")
+            "data/rulesets/protect-main.json (see docs/host/security/branch-protection.md)")
 
 
 def check_protection(repo):

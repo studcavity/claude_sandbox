@@ -9,7 +9,7 @@ sources:
     resource: https://github.com/studcavity/claude_sandbox/blob/main/claude_sandbox/container/deps.py
     title: Parse, validate and download the deps file
   - id: ref
-    resource: https://github.com/studcavity/claude_sandbox/blob/main/docs/session/common/deps-file.md
+    resource: https://github.com/studcavity/claude_sandbox/blob/main/claude_sandbox/data/session_docs/common/deps-file.md
     title: The session-facing schema reference
 ---
 
@@ -17,11 +17,11 @@ A repo puts `claude_sandbox_deps.yaml` at the root of its default branch to have
 tooling installed in the container before the session starts. The host fetches
 it through the GitHub API, validates it against its schema, downloads
 everything, and bakes the result into a cached image.[^deps] The session is
-told how to edit it by `docs/session/common/deps-file.md`, shipped into its
+told how to edit it by `claude_sandbox/data/session_docs/common/deps-file.md`, shipped into its
 container.
 
 The format is the same page the session reads, so it lives in one place:
-[Editing the deps file](../../session/common/deps-file.md).
+[Editing the deps file](../../../claude_sandbox/data/session_docs/common/deps-file.md).
 
 Install order is apt_repos, apt, binaries, downloads, scripts. `--no-deps` skips all of it. Two
 optional metadata keys, `last_generated` (quoted ISO 8601 UTC timestamp) and
@@ -97,7 +97,7 @@ cached. A `downloads:` entry needs no approval (like `binaries`; `--no-deps` ski
 it); a host `files:` entry is a request, placed only with `--allow-files` or a yes at the
 prompt (no terminal and no flag means skipped), and `--no-files` ignores them. Files are
 written as the session user. Field details:
-[Editing the deps file](../../session/common/deps-file.md).
+[Editing the deps file](../../../claude_sandbox/data/session_docs/common/deps-file.md).
 
 # Unknown keys
 

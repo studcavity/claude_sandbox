@@ -8,7 +8,7 @@ description: "How to run, configure and secure claude_sandbox, the launcher that
 
 For the person at the host terminal who launches sandboxes. The introduction is
 the repository's [README](../../README.md). What the session inside the
-container is told is in the session bundle ([github](../session/github/index.md), [local](../session/local/index.md) or [none](../session/none/index.md) variant, per launch); how the
+container is told is in the session bundle ([github](../../claude_sandbox/data/session_docs/github/index.md), [local](../../claude_sandbox/data/session_docs/local/index.md) or [none](../../claude_sandbox/data/session_docs/none/index.md) variant, per launch); how the
 launcher is built is in the [development bundle](../dev/index.md).
 
 * [Guides](guides/index.md) - Launching, local repos, concurrent sessions and PRs, images, host access.

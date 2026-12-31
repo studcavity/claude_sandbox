@@ -96,7 +96,20 @@ def res(exited=0, out="", err=""):
     return types.SimpleNamespace(exited=exited, stdout=out, stderr=err)
 
 
-def test_refresh_runs_one_quoted_non_prompting_submodule_update(monkeypatch):
+@pytest.fixture
+def in_checkout(monkeypatch):
+    monkeypatch.setattr(skills.paths, "is_checkout", lambda root=None: True)
+
+
+def test_an_installed_wheel_has_nothing_to_refresh_and_never_runs_git(monkeypatch, tmp_path):
+    """The release build vendored the skills into the wheel; there is no git
+    checkout (or network) to update them from."""
+    calls = fake_context(monkeypatch, res(1, err="fatal: not a git repository"))
+    assert skills.refresh(str(tmp_path), str(tmp_path / "data" / "skills")) == (True, "")
+    assert calls == []
+
+
+def test_refresh_runs_one_quoted_non_prompting_submodule_update(monkeypatch, in_checkout):
     calls = fake_context(monkeypatch, res())
     assert skills.refresh("/r oot", "/r oot/claude_sandbox/data/skills") == (True, "")
     cmd, kw = calls[0]
@@ -112,7 +125,7 @@ def test_refresh_runs_one_quoted_non_prompting_submodule_update(monkeypatch):
     (dict(result=res(127)), "not installed"),
     (dict(exc=CommandTimedOut(types.SimpleNamespace(command="git"), 90)), "timed out"),
 ])
-def test_refresh_reports_failure_instead_of_raising(monkeypatch, kw, needle):
+def test_refresh_reports_failure_instead_of_raising(monkeypatch, in_checkout, kw, needle):
     fake_context(monkeypatch, **kw)
     ok, detail = skills.refresh("/r")
     assert not ok and needle in detail

@@ -269,7 +269,7 @@ def test_refresh_and_land_all_read_saved_files_but_not_saved_flags(root, mode):
 
 def test_the_refresher_is_told_to_ignore_the_store(make_args):
     argv = cli.refresh_argv(make_args(repo="o/r", no_saved_config=True),
-                            "py", "s")
+                            "py")
     assert "--no-saved-config" in argv
 
 

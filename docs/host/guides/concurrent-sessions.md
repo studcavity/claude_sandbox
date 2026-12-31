@@ -36,7 +36,7 @@ When a session ends, the launcher (on the host, with your `gh` login) opens a PR
 for each of its pushed branches. **No GitHub credential enters the sandbox**: it
 can push with its deploy key and nothing else.[^land]
 
-- `--no-pr` skips opening PRs. `./run.sh REPO --land-all` opens PRs for every
+- `--no-pr` skips opening PRs. `csbx REPO --land-all` opens PRs for every
   unmerged `sbx/*` branch (recovery after a crashed launcher; it also grabs live
   sessions' work).
 - Session text in PRs is sanitised (no live `@mentions`) and labelled untrusted.

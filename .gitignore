@@ -23,3 +23,6 @@ Thumbs.db
 .env
 .venv.lock
 build/
+
+# uv (the dependency lists are requirements*.txt; a lock would be a second source of truth)
+uv.lock

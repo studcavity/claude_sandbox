@@ -3,8 +3,9 @@
 Skills live as submodules under `data/skills/` (today: the Open Knowledge
 Format repo, whose `skills/` holds `okf-generate` and `okf-consume`, plus
 the six `ponytail*` skills, which are vendored copies, not a submodule; their
-upstream git ref is recorded as an OKF bundle in `data/skills/ponytail/`). They are
-cached and versioned by git but not vendored. On every launch the host runs
+upstream git ref is recorded as an OKF bundle in `data/skills/ponytail/`). In a
+checkout they are cached and versioned by git; a release wheel carries them
+vendored at the pinned commit. In a checkout, on every launch the host runs
 `git submodule update --init` so they are present at the commit this repo
 pins (never upstream's moving branch: upstream changes, including skill
 scripts, reach sessions only through a reviewed bump of the gitlink); the
@@ -40,7 +41,12 @@ MAX_DEPTH = 4             # <submodule>/skills/<name>/SKILL.md is depth 3
 
 def refresh(root=paths.ROOT, skills_dir=SKILLS_DIR):
     """Init, fetch and update every submodule under `skills_dir` to the
-    commit this repo pins. -> (ok, detail); never raises."""
+    commit this repo pins. -> (ok, detail); never raises.
+
+    An installed wheel has nothing to update: the release build vendored the
+    pinned skills into it (see docs/host/guides/install-and-update.md)."""
+    if not paths.is_checkout(root):
+        return True, ""
     rel = os.path.relpath(skills_dir, root)
     cmd = shlex.join(["git", "-C", root, "submodule", "update", "--init",
                       "--depth", "1", "--", rel])

@@ -406,7 +406,7 @@ def test_base_needs_local():
 
 
 def test_the_background_refresh_keeps_the_local_source(make_args):
-    argv = cs.refresh_argv(make_args(local="/p", base="dev"), "py", "s")
+    argv = cs.refresh_argv(make_args(local="/p", base="dev"), "py")
     assert argv[argv.index("--local") + 1] == "/p" and "--base" in argv
 
 

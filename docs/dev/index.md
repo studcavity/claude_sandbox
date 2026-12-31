@@ -11,5 +11,5 @@ the repository's [CLAUDE.md](../../CLAUDE.md); using the launcher is covered in
 the [operator bundle](../host/index.md).
 
 * [Architecture](architecture/index.md) - Package layout and import layering.
-* [Decisions](decisions/index.md) - Specs 01-09: what was decided and why.
+* [Decisions](decisions/index.md) - Specs 01-10: what was decided and why.
 * [Plans](plans/index.md) - Proposals that preceded the specs.

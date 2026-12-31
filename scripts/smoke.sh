@@ -16,6 +16,6 @@ pip install -q -r requirements-dev.txt
 CS_INTEGRATION=1 CS_GH_LIVE=1 python -m pytest -m "incus or gh" -p no:cacheprovider tests/integration
 if [ -n "${1:-}" ]; then
   echo "[smoke] real launch against $1 (with --rebuild)"
-  ./run.sh "$1" --rebuild --shell <<<'exit'
+  python -m claude_sandbox "$1" --rebuild --shell <<<'exit'
 fi
 echo "[smoke] OK. Record 'Verified: ./scripts/smoke.sh' in your commit message."

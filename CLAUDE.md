@@ -7,8 +7,19 @@ container with a repo-scoped GitHub deploy key. `README.md` introduces it and in
 docstrings say what each file is for.
 
 ## Constraints that aren't obvious from the code
-- `run.sh` only `exec`s `claude_sandbox/__main__.py`: no logic, subshells or external
-  commands (a test enforces this).
+- csbx is installed as a **wheel from a GitHub release** with `uv tool install`
+  (Linux only; not on PyPI). Everything the launcher reads at run time lives
+  under `claude_sandbox/data/` (`paths.DATA`), never in repo files outside the
+  package, and `tests/test_packaging.py` builds the wheel and checks it. The
+  version is the git tag (setuptools-scm); the release procedure and its
+  safety rules are in `docs/dev/architecture/releasing.md`.
+- `update.py` is the boot-time update check: stdlib `urllib`, no `gh`, checks
+  the downloaded wheel's sha256 against GitHub's asset digest before uv sees
+  it, and never touches a git checkout. Stable vs pre-release is GitHub's
+  pre-release flag, not the version.
+- `.github/workflows/release.yml` only creates a *draft* (pinned actions,
+  minimal permissions; `tests/test_release_workflow.py` pins this). Changes
+  to it are held for review like all workflow changes.
 - `claude_sandbox/portable/` is **stdlib-only and imports nothing outside
   itself**: it holds the commit linter (`check.py`, run in CI through
   `scripts/sandbox_check.py` and copied into the sandbox as `sandbox-check`)
@@ -30,7 +41,7 @@ docstrings say what each file is for.
   every session, so keep it small: a test caps its size (per backend: text
   that differs goes in `<!-- if github -->` / `<!-- if local -->` ...
   `<!-- end -->` blocks, see `select_variant`). Detail needed only
-  sometimes goes in the on-demand session docs (`docs/session/`, shipped to the
+  sometimes goes in the on-demand session docs (`claude_sandbox/data/session_docs/`, shipped to the
   container; see `docs/dev/architecture/session-docs.md`).
   If a change makes anything it says stale, fix it in the same branch.
 - GitHub: use `github/client.py` (PyGithub, typed results) for new code;
@@ -60,12 +71,12 @@ pytest in `tests/`, one file per module (`tests/test_<module>.py`, flat); shared
 fixtures in `tests/conftest.py` (`FakeBox`, `make_args`, a fixed `now`).
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
+python3 -m venv .venv && . .venv/bin/activate    # or: uv venv && uv pip install ...
+pip install -r requirements-dev.txt               # run the launcher from here: uv run csbx ... / python -m claude_sandbox ...
 python -m pytest -n auto        # parallel (pytest-xdist), ~6s (hermetic gh tests need gh + openssl); no lint or mypy, run those below
 ruff check claude_sandbox scripts tests
 python -m mypy claude_sandbox scripts/*.py   # pyproject.toml sets check_untyped_defs
-shellcheck run.sh scripts/*.sh .githooks/*
+shellcheck scripts/*.sh .githooks/*
 ```
 
 Unit tests never touch real containers, GitHub or the network: they mock

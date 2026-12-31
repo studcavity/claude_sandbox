@@ -6,7 +6,6 @@ import os
 import subprocess
 import signal
 import sys
-from claude_sandbox import paths
 from claude_sandbox import repo_config
 from claude_sandbox import timing
 from claude_sandbox import update
@@ -23,10 +22,12 @@ from claude_sandbox import sandbox
 from claude_sandbox import skills
 
 
-def refresh_argv(args, python, script):
+def refresh_argv(args, python):
     """argv of the detached process that refreshes stale cached images: the
-    same image-relevant options, so it works out the same aliases."""
-    cmd = [python, script, "--refresh-images", "--cli", args.cli,
+    same image-relevant options, so it works out the same aliases. Runs the
+    package as a module under the same interpreter, so it is the same install
+    whether that is a uv tool environment or a checkout's venv."""
+    cmd = [python, "-m", "claude_sandbox", "--refresh-images", "--cli", args.cli,
            "--max-age", str(args.max_age),
            "--hard-max-age", str(args.hard_max_age)]
     if args.repo:
@@ -71,7 +72,7 @@ def spawn_refresh(args):
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         with open(path, "a") as logf:
             subprocess.Popen(
-                refresh_argv(args, sys.executable, paths.MAIN_SCRIPT),
+                refresh_argv(args, sys.executable),
                 stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
                 start_new_session=True)
     except OSError as e:
@@ -128,9 +129,21 @@ def open_store(parser, args, argv):
     args.store = store
 
 
+def _names_a_launch(args):
+    return bool(args.repository or args.repo or args.local or args.no_repo
+                or args.account_key or args.setup_token or args.refresh_images)
+
+
 def main(argv=None):
     p = options.build_parser()
     args = p.parse_args(argv)
+    if args.update_channel:
+        update.save_channel(args.update_channel)
+        log(f"update channel set to {args.update_channel}")
+    if args.self_update:
+        return update.self_update()
+    if args.update_channel and not _names_a_launch(args):
+        return 0                    # `csbx --update-channel pre-release` alone
     try:
         options.normalize_args(args)
     except ValueError as e:
@@ -180,10 +193,9 @@ def _launch(args):
     if args.refresh_images:
         return refresh_images(args)
     if not args.no_update_check:
-        with timing.stage("update check (git fetch)"):
+        with timing.stage("update check (GitHub Releases)"):
             update.check_for_updates(
-                paths.ROOT, sys.argv,
-                interactive=sys.stdin.isatty(), ask=input)
+                sys.argv, interactive=sys.stdin.isatty(), ask=input)
 
     if args.land_all:
         return backends_github.land_all(args)

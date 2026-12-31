@@ -9,7 +9,7 @@ sources:
     resource: https://github.com/studcavity/claude_sandbox/blob/main/claude_sandbox/github/protect.py
     title: Offers and applies rulesets
   - id: rulesets
-    resource: https://github.com/studcavity/claude_sandbox/blob/main/rulesets/protect-main.json
+    resource: https://github.com/studcavity/claude_sandbox/blob/main/claude_sandbox/data/rulesets/protect-main.json
     title: The default ruleset
 ---
 
@@ -21,7 +21,8 @@ permission. The enforcement is GitHub-side, in rulesets.[^protect]
 # The default ruleset
 
 ```
-gh api -X POST repos/OWNER/REPO/rulesets --input rulesets/protect-main.json
+# the launcher offers to apply it for you; by hand, from a checkout of this repo:
+gh api -X POST repos/OWNER/REPO/rulesets --input claude_sandbox/data/rulesets/protect-main.json
 ```
 
 It requires PRs for the default branch and blocks force-push and deletion. Review

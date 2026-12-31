@@ -396,9 +396,9 @@ def post_session(repo, landed, api=None, client=None, root=None, poster=None):
 
 
 def recheck_command(repo, pr):
-    """Copy-paste command, run from the checkout, using the launcher's own
-    venv python so the venv needn't be activated."""
-    return (f"./venv/bin/python -m claude_sandbox.provenance "
+    """Copy-paste command that runs under the launcher's own interpreter, so it
+    works from any directory and needs no activated environment."""
+    return (f"{shlex.quote(sys.executable)} -m claude_sandbox.provenance "
             f"{shlex.quote(repo)} --pr {pr}")
 
 

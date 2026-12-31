@@ -1,7 +1,7 @@
 ---
 type: Security Model
 title: "Optional rulesets: confine deploy keys to sbx/"
-description: "Two admin-bypassable rulesets, applied by hand, that stop deploy keys creating arbitrary branches or pushing tags."
+description: "Rulesets, applied by hand, that stop deploy keys creating arbitrary branches or pushing tags, and one that freezes release tags."
 tags: [security, github, rulesets]
 generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-11-19T01:06:00Z" }
 sources:
@@ -11,6 +11,9 @@ sources:
   - id: r2
     resource: https://github.com/studcavity/claude_sandbox/blob/main/rulesets/optional/no-tag-pushes.json
     title: no-tag-pushes
+  - id: r3
+    resource: https://github.com/studcavity/claude_sandbox/blob/main/rulesets/optional/immutable-release-tags.json
+    title: immutable-release-tags
 ---
 
 A deploy key can create any branch and push tags. A pushed tag runs tag-triggered
@@ -33,5 +36,16 @@ gh api -X POST repos/OWNER/REPO/rulesets --input rulesets/optional/no-tag-pushes
 They have an admin bypass, which repo-supplied rulesets may not have, so the
 launcher never offers them. Apply them by hand after reading them.
 
+A third, for maintainers who cut releases, has **no** bypass at all:
+
+```
+gh api -X POST repos/OWNER/REPO/rulesets --input rulesets/optional/immutable-release-tags.json
+```
+
+- `immutable-release-tags`: `v*` tags cannot be moved or deleted by anyone, admins
+  included. Together with GitHub's "Immutable releases" setting it keeps a released
+  version's tag and wheel fixed (see [Cutting a release](../../dev/architecture/releasing.md)).[^r3]
+
 [^r1]: sandbox-branches-only
 [^r2]: no-tag-pushes
+[^r3]: immutable-release-tags

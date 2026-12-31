@@ -4,7 +4,7 @@ Offered at launch when the default branch doesn't require pull requests. It
 changes the repo's GitHub settings, so it only ever runs after an explicit yes
 at a terminal (or never, with --no-protect-prompt); nothing here is automatic.
 
-The base ruleset is rulesets/protect-main.json. Required status checks are
+The base ruleset is data/rulesets/protect-main.json. Required status checks are
 repo-specific, so they are added only when the user opts in, using check names
 that actually reported *success* on the default branch's head commit; a
 required check that never reports would block every merge.
@@ -162,7 +162,7 @@ def gap_warnings(repo, branch, state, required, ci):
         out.append(f"`{branch}` of {repo} does not require pull requests: no "
                    "ruleset enforces the PR workflow, so nothing stops a "
                    "direct push (launch on a terminal to be offered "
-                   "rulesets/protect-main.json)")
+                   "data/rulesets/protect-main.json)")
     elif state == "unknown":
         out.append(f"couldn't verify whether `{branch}` of {repo} is protected")
     if state in ("protected", "applied") and required is not None:
