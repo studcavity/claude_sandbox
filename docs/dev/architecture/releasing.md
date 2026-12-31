@@ -57,6 +57,20 @@ GitHub API, and ignores any release whose wheel is not named for the tag's versi
 not served from this repository's release downloads, or lacks the SHA-256 digest GitHub
 records, because it could not be verified.
 
+# Automatic tagging
+
+`.github/workflows/autotag.yml` runs on every push to `main` (a merged PR). It runs
+`scripts/next_tag.py`, which reads the conventional commits since the highest stable `vX.Y.Z`
+tag: `type!:` or a `BREAKING CHANGE:` footer bumps major (minor while major is 0), `feat`
+bumps minor, `fix`/`perf` bump patch, and anything else releases nothing. If a release is
+due it pushes the tag and dispatches `release.yml` on it (a tag pushed with the workflow
+token starts no workflow, hence the `workflow_dispatch` trigger). You still review and
+publish the draft. It needs:
+- the `no-tag-pushes` ruleset **not** applied (or `github-actions` added as a bypass actor);
+  `immutable-release-tags` is fine, it only blocks moving or deleting tags;
+- a first stable tag made by hand; with none, nothing is tagged.
+Delete the workflow to go back to tagging by hand.
+
 # Mistakes
 
 - **Bad tag, nothing published**: delete the draft release, disable the tag ruleset for a

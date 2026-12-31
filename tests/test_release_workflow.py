@@ -24,9 +24,11 @@ def runs(steps):
     return "\n".join(s.get("run", "") for s in steps)
 
 
-def test_it_runs_only_for_pushed_version_tags(wf):
+def test_it_runs_only_for_pushed_version_tags_or_a_dispatch_on_one(wf):
     on = wf[True] if True in wf else wf["on"]       # YAML reads a bare `on:` as True
-    assert set(on) == {"push"} and on["push"] == {"tags": ["v*"]}
+    # workflow_dispatch exists because a tag pushed with GITHUB_TOKEN (autotag.yml)
+    # triggers nothing; run on a branch it fails release_check, which wants a v* ref.
+    assert set(on) == {"push", "workflow_dispatch"} and on["push"] == {"tags": ["v*"]}
 
 
 def test_permissions_are_read_only_except_for_what_the_one_job_needs(wf):

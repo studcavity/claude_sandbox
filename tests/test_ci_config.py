@@ -211,6 +211,7 @@ def test_only_the_incus_and_release_jobs_are_on_github_hosted_runners(repo_root)
     # `release` signs and uploads the wheel users install, so it runs on a
     # fresh GitHub-hosted VM, not on the long-lived self-hosted pod.
     assert runners.pop("release") == "ubuntu-24.04"
+    assert runners.pop("autotag") == "ubuntu-24.04"       # pushes tags: same reason
     assert set(runners.values()) == {"claude-sandbox"}
 
 

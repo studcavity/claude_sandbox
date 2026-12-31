@@ -1,0 +1,55 @@
+name: autotag
+
+# After a PR lands on main, tags the version its conventional commits call for
+# (scripts/next_tag.py: breaking = major, feat = minor, fix/perf = patch, else
+# nothing) and starts the release workflow on it. That workflow only builds a
+# DRAFT pre-release, so a person still reviews and publishes. The first release
+# (v0.1.0 exists) is the base; with no stable tag nothing happens.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+# One at a time, in push order, so two merges never compute the same tag.
+concurrency:
+  group: autotag
+  cancel-in-progress: false
+
+jobs:
+  autotag:
+    # GitHub-hosted, like release: it creates tags that users install from.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write        # push the tag
+      actions: write         # dispatch the release workflow on it
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: true     # needed to push the tag
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - name: Work out the next tag
+        id: next
+        # Only this commit's tag matters: if main has moved on, the later run
+        # tags it. The commit text is parsed by Python, never put in a shell.
+        run: |
+          tag=$(uv run --no-project --with 'packaging>=24' python scripts/next_tag.py)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "next tag: ${tag:-none}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Tag it and start the release
+        if: steps.next.outputs.tag != ''
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"

@@ -11,6 +11,9 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # autotag.yml dispatches this on the tag it just pushed (a tag pushed with
+  # the workflow token starts no workflow). On a branch ref the tag check fails.
+  workflow_dispatch:
 
 # Read-only by default; the one job below asks for exactly what it needs.
 permissions:
