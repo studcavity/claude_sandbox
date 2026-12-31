@@ -1,4 +1,4 @@
-"""repo_config.py - a per-repo store on the host, outside the repo. Stdlib only.
+"""repo_config.py - a per-repo store on the host, outside the repo.
 
 Each repo gets a directory under `$XDG_CONFIG_HOME/claude_sandbox/repos/`:
   config.json              remembered flags and remembered prompt answers
@@ -169,13 +169,8 @@ class Store:
 
 class NullStore:
     """No repo, or --no-saved-config: nothing is read, nothing is written."""
-    key = None
-    dir = None
 
     def read_file(self, name):
-        return None
-
-    def remembered(self, key):
         return None
 
     def ask(self, key, ask, *a, replay_yes=True):
