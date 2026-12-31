@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from claude_sandbox import cli, options, repo_config
+from claude_sandbox import cli, options, repo_config, sandbox
 from claude_sandbox.repo_config import NullStore, Store
 
 
@@ -217,3 +217,32 @@ def test_parallel_saves_lose_nothing(root):
     for t in threads:
         t.join()
     assert not errors and len(Store("o/r").data["answers"]) == 200
+
+
+def test_reusing_an_answer_is_logged(root, capsys):
+    store = Store("o/r")
+    store.ask("nesting", lambda: False)
+    assert "saved" not in capsys.readouterr().err
+    store.ask("nesting", lambda: pytest.fail("asked"))
+    assert "using your saved no for nesting" in capsys.readouterr().err
+
+
+def test_end_of_input_at_a_prompt_is_not_remembered(root, monkeypatch):
+    def eof(prompt=""):
+        raise EOFError
+    monkeypatch.setattr("builtins.input", eof)
+    store = Store("o/r")
+    assert store.ask("nesting", sandbox.ask_nesting, {"description": ""}) is False
+    assert store.remembered("nesting") is None
+
+
+def test_a_yes_that_changes_things_outside_is_never_replayed(root):
+    store, asked = Store("o/r"), []
+
+    def yes():
+        asked.append(1)
+        return True
+    store.remember("k", True)       # e.g. saved by an earlier version
+    for _ in range(2):
+        assert store.ask("k", yes, replay_yes=False) is True
+    assert len(asked) == 2

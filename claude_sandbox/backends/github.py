@@ -102,7 +102,7 @@ def ask_hardening(repo, cond):
     try:
         return input("Apply it? [y/N] ").strip().lower() in ("y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 def ask_protect(repo, branch, effects):
@@ -115,7 +115,7 @@ def ask_protect(repo, branch, effects):
         return input("Apply branch protections to this repo? [y/N] "
                      ).strip().lower() in ("y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 def ask_ruleset(repo, name, effects):
@@ -129,7 +129,7 @@ def ask_ruleset(repo, name, effects):
         return input(f"Apply ruleset `{name}` to this repo? [y/N] "
                      ).strip().lower() in ("y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 def ask_checks(branch, checks):
@@ -145,7 +145,7 @@ def ask_checks(branch, checks):
         return input("Require these checks too? [y/N] ").strip().lower() in (
             "y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 _DIFF_COLOURS = (("@@", "36"), ("diff --git", "1"), ("+", "32"), ("-", "31"))
@@ -391,7 +391,7 @@ class GitHubBackend(Backend):
         if not a.no_hardening_prompt and sys.stdin.isatty():
             ask = lambda cond: repo_config.of(a).ask(  # noqa: E731
                 "hardening:" + hardening.describe_fix(cond.fix),
-                ask_hardening, a.repo, cond)
+                ask_hardening, a.repo, cond, replay_yes=False)
         try:
             found, notes = hardening.harden(a.repo, gh_api, ask)
         except (GitHubError, OSError, ValueError) as e:
@@ -437,12 +437,12 @@ class GitHubBackend(Backend):
             return "unprotected", []
         store = repo_config.of(a)
         if not store.ask(f"protect:{branch}", ask_protect, a.repo, branch,
-                         protect.describe(ruleset, branch)):
+                         protect.describe(ruleset, branch), replay_yes=False):
             return "unprotected", []
         checks = protect.offerable_checks(a.repo, branch)
         if checks and not store.ask(
-                "checks:" + repo_config.digest(branch, *checks),
-                ask_checks, branch, checks):
+                f"checks:{branch}:{repo_config.digest(*checks)}",
+                ask_checks, branch, checks, replay_yes=False):
             checks = []
         protect.apply_ruleset(
             a.repo, protect.with_checks(ruleset, checks))
@@ -460,8 +460,9 @@ class GitHubBackend(Backend):
             effects = protect.describe_rules(rs, branch)
             # keyed by what it would do: a changed ruleset is asked again
             if not repo_config.of(a).ask(
-                    "ruleset:" + repo_config.digest(rs["name"], *effects),
-                    ask_ruleset, a.repo, rs["name"], effects):
+                    f"ruleset:{rs['name']}:{repo_config.digest(*effects)}",
+                    ask_ruleset, a.repo, rs["name"], effects,
+                    replay_yes=False):
                 continue
             protect.apply_ruleset(a.repo, rs)
             checks.update(protect.required_checks(rs))

@@ -160,6 +160,20 @@ def test_a_no_leaves_a_warning_for_launch_and_exit(box, monkeypatch, capsys):
     assert "the default workflow token can write" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("answer, asks", [(False, 1), (True, 2)])
+def test_only_a_no_to_hardening_is_remembered(box, monkeypatch, tmp_path,
+                                              answer, asks):
+    from claude_sandbox.repo_config import Store
+    asked = []
+    monkeypatch.setattr(bg, "ask_hardening",
+                        lambda repo, c: asked.append(c.key) or answer)
+    for _ in range(2):              # still unmet at the second launch
+        box.args.store = Store("o/r", root=str(tmp_path / "store"))
+        monkeypatch.setattr(bg, "gh_api", Gh())
+        box.backend.harden_actions()
+    assert len(asked) == 2 * asks   # two settings
+
+
 @pytest.mark.parametrize("how", ["flag", "no tty"])
 def test_never_prompts_without_a_terminal_or_with_the_flag(box, monkeypatch, how):
     gh = Gh()
