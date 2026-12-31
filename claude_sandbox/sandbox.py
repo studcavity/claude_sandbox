@@ -402,6 +402,10 @@ class Sandbox:
         key. The exception is an `on_error: skip` entry that can't be loaded
         and verified right now: it is left out of the image (and its key) and
         placed after the clone on every launch instead.
+
+        In the image refresher, which has no terminal, the host files approved
+        are those the launch passed it (`args.approved_file`, see file_pin);
+        a launch records them there.
         """
         a = self.args
         self.launch_files, self.declined_files = [], []
@@ -415,13 +419,17 @@ class Sandbox:
         names = [e["name"] for e in entries]
         if len(set(names)) != len(names):
             raise RuntimeError("a `downloads:` name is reused by a host `files:` entry")
+        ask = None
+        if a.refresh_images:
+            def ask(e):
+                return file_pin(e) in a.approved_file
+        elif sys.stdin.isatty():
+            def ask(e):
+                return self.store.ask(f"file:{e['name']}:{file_pin(e)}",
+                                      ask_file, e)
         granted, self.declined_files = deps_files.resolve(
-            entries, getattr(a, "allow_files", False),
-            (lambda e: self.store.ask(
-                f"file:{e['name']}:" + repo_config.digest(
-                    e["host_path"], e["dest"], e["mode"], e["sha256"]),
-                ask_file, e))
-            if sys.stdin.isatty() else None)
+            entries, getattr(a, "allow_files", False), ask)
+        a.approved_file = [file_pin(e) for e in granted if e["url"] is None]
         for e in self.declined_files:
             log(f"file {e['name']} (host path {e['host_path']!r}) not "
                 "approved: skipped")
@@ -1087,6 +1095,13 @@ def ask_nesting(request):
         return input("Allow nesting? [y/N] ").strip().lower() in ("y", "yes")
     except EOFError:
         return None  # a no, not to be remembered
+
+
+def file_pin(entry):
+    """What an approval of a host file covers: where it is read from and put,
+    its mode and its content. Any change needs a new approval."""
+    return repo_config.digest(entry["host_path"], entry["dest"], entry["mode"],
+                              entry["sha256"])
 
 
 def ask_file(entry):

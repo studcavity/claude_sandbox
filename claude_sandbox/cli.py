@@ -45,6 +45,8 @@ def refresh_argv(args, python, script):
         cmd.append("--nesting")
     if getattr(args, "no_saved_config", False):
         cmd.append("--no-saved-config")
+    for pin in getattr(args, "approved_file", []):  # baked into the image too
+        cmd += ["--approved-file", pin]
     return cmd
 
 
@@ -84,6 +86,7 @@ def refresh_images(args):
     box = sandbox.Sandbox(args)
     try:
         box.load_deps()
+        box.resolve_files()     # downloads and host files are in the image too
         source = box.choose_image()
         image = ensure_base_image(args.cli, source, args.max_age, False,
                                   args.disk_size, hard_max_age_days=args.hard_max_age,

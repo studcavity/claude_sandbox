@@ -331,6 +331,10 @@ def build_parser():
                    choices=repo_config.SAVED_FLAGS,
                    help="forget the saved value of one flag for this repo, "
                         "e.g. --unsave tmux or --unsave mount (repeatable)")
+    # internal: how a launch tells its image refresher which host files the
+    # user approved; read only with --refresh-images
+    p.add_argument("--approved-file", action="append", default=[],
+                   help=argparse.SUPPRESS)
     p.add_argument("--claude-md", metavar="PATH",
                    help="template for ~/.claude/CLAUDE.md in the sandbox "
                         "(default: claude_sandbox/data/sandbox_CLAUDE.md, or "
