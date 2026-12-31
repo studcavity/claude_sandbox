@@ -41,6 +41,8 @@ def refresh_argv(args, python, script):
         cmd += ["--disk-size", str(args.disk_size)]
     if args.no_deps:
         cmd.append("--no-deps")
+    if args.nesting:        # its packages are baked into the deps image
+        cmd.append("--nesting")
     if getattr(args, "no_saved_config", False):
         cmd.append("--no-saved-config")
     return cmd
