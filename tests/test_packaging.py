@@ -15,16 +15,21 @@ from claude_sandbox import paths
 
 @pytest.fixture(scope="module")
 def wheel(tmp_path_factory):
-    """Build from a copy holding only what the build needs (no .git, so the
-    wheel can't depend on git-tracked files, and concurrent test workers never
-    share a build/ directory). The version comes from the environment, as the
-    release job gets it from the tag."""
+    """Build from a copy holding only what the build needs (concurrent test
+    workers never share a build/ directory). It is a git repository with
+    everything added, like the release job's checkout: setuptools-scm then sees
+    tracked files, which is what could smuggle extras into the wheel. The
+    version comes from the environment, as the release job gets it from the tag."""
     src = tmp_path_factory.mktemp("src")
     out = tmp_path_factory.mktemp("wheel")
     for name in ("pyproject.toml", "requirements.txt", "README.md"):
         shutil.copy(os.path.join(paths.ROOT, name), src / name)
     shutil.copytree(paths.PACKAGE, src / "claude_sandbox", symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", ".git"))
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], cwd=src, check=True)
+    subprocess.run([*git, "add", "-A", "-f"], cwd=src, check=True)
+    subprocess.run([*git, "commit", "-qm", "x", "--no-gpg-sign"], cwd=src, check=True)
     code = ("from setuptools import build_meta; "
             f"print(build_meta.build_wheel({str(out)!r}))")
     p = subprocess.run([sys.executable, "-c", code], cwd=src, capture_output=True,
@@ -96,3 +101,32 @@ def test_the_wheel_declares_the_runtime_requirements_and_python(wheel):
 def test_data_paths_resolve_inside_the_package():
     for p in (paths.DATA, paths.RULESETS, paths.SESSION_DOCS):
         assert p.startswith(paths.PACKAGE + os.sep) and os.path.isdir(p)
+
+
+def test_only_the_listed_package_data_ships_not_every_tracked_file(wheel):
+    """include-package-data is off: `package-data` in pyproject.toml is the whole
+    list. claude_sandbox/README.md is tracked in git and must not be in the wheel."""
+    assert "claude_sandbox/README.md" not in names(wheel)
+    assert "claude_sandbox/__init__.py" in names(wheel)
+    top = {n.split("/")[1] for n in names(wheel) if n.startswith("claude_sandbox/")}
+    assert top - {"data", "backends", "container", "github", "portable"} <= {
+        m for m in top if m.endswith(".py")}, top      # only modules beside the subpackages
+
+
+def test_only_the_skills_that_get_shipped_to_sessions_are_in_the_wheel(wheel):
+    """Not each upstream skills repo's tests, samples and source (the whole OKF
+    repo was in the wheel before the package-data globs were narrowed)."""
+    okf = "claude_sandbox/data/skills/open-knowledge-format/"
+    have = [n for n in names(wheel) if n.startswith(okf)]
+    if not have:
+        pytest.skip("skills submodule not initialised here (the release job requires it)")
+    assert not [n for n in have if not (n.startswith(okf + "skills/") or "LICENSE" in n)], have
+    assert okf + "LICENSE.md" in have                  # the licence travels with the code
+    assert not [n for n in names(wheel) if "/tests/" in n or n.endswith("conftest.py")]
+
+
+def test_include_package_data_stays_off(repo_root):
+    import tomllib
+    with open(os.path.join(repo_root, "pyproject.toml"), "rb") as f:
+        cfg = tomllib.load(f)
+    assert cfg["tool"]["setuptools"]["include-package-data"] is False

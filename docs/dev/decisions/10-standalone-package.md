@@ -32,10 +32,17 @@ stale, and there was no way to name, pin or roll back a version.
   opt-in `pre-release`.
 - **Update on boot** from the releases API (cached six hours), offered on a terminal and
   applied by `uv tool install --force --reinstall` of the downloaded wheel, then a
-  restart. A git checkout is never updated by this (developers use git).
+  restart. A git checkout is never updated by this (developers use git). An update
+  replaces the environment running sessions import from (they load modules lazily
+  while landing PRs and tearing down), so every running csbx holds a shared `flock`
+  and an install takes it exclusively without blocking: it is refused, with a note,
+  while any session runs. The old wheel (which uv's receipt points at) is deleted
+  only after the new one installed.
 - **Self-contained wheel.** What the launcher reads at run time (session docs, the base
   ruleset, templates) moved under `claude_sandbox/data/`; the skills (git submodules in
-  a checkout) are vendored into the wheel at the pinned commit by the release build. The
+  a checkout) are vendored into the wheel at the pinned commit by the release build,
+  only the parts a session receives (`skills/`) and the licences. `package-data` is the
+  whole list of what ships (`include-package-data = false`). The
   in-container `sandbox-check` runs `python -m claude_sandbox.portable.check`, so it no
   longer needs `scripts/`.
 

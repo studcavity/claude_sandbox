@@ -21,7 +21,9 @@ sources:
 On first run the launcher builds a local image (`claude-sandbox-<hash>`) with
 Claude Code, git, ssh, tmux, Python, build tools and common debugging tools;
 later sandboxes launch from it.[^images] The image holds no credentials: SSH keys
-and git identity are made per session. It is rebuilt when:
+and git identity are made per session. A custom `--image` needs **Python 3.11 or
+newer** (Ubuntu 24.04, the default, has 3.12): the in-sandbox `sandbox-check` runs
+`python3 -P`, which older Pythons reject. It is rebuilt when:
 
 - `--image` or the build steps change (both feed the hash), or you pass
   `--rebuild`;

@@ -53,6 +53,11 @@ only costs a note). When a newer release exists:
 `csbx --self-update` installs the latest release of your channel immediately, with no
 question and ignoring the cache. `--no-update-check` skips the boot check.
 
+An update replaces the code that running sessions import from, so it **waits for them**:
+every running csbx holds a shared lock (`~/.cache/claude_sandbox/session.lock`), and an
+update is refused with a note ("other csbx sessions are running") while any is held. Finish
+or exit those sessions, then update; the launch you started carries on on the current version.
+
 The installer downloads the wheel itself and compares its SHA-256 with the digest GitHub
 recorded for that release asset before uv sees it; a mismatch aborts the update and the
 current version keeps running. Releases whose asset has no digest are ignored.
@@ -95,5 +100,7 @@ vendored at the commit the release was built from.
 - **`uv` is not on PATH when updating**: install it, or reinstall by hand as above.
 - **"wasn't installed with `uv tool install`"**: it was installed another way (pip,
   pipx); reinstall with uv, or update with that tool.
+- **"other csbx sessions are running"**: close them (or let them finish), then run
+  `csbx --self-update`.
 - **Rate limited / offline**: the launch continues with a note; try `csbx --self-update`
   later.

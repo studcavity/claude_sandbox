@@ -15,7 +15,9 @@ docstrings say what each file is for.
   safety rules are in `docs/dev/architecture/releasing.md`.
 - `update.py` is the boot-time update check: stdlib `urllib`, no `gh`, checks
   the downloaded wheel's sha256 against GitHub's asset digest before uv sees
-  it, and never touches a git checkout. Stable vs pre-release is GitHub's
+  it, and never touches a git checkout. Every running csbx holds a shared lock
+  and an update needs it exclusively, so it never replaces the code a running
+  session still imports from. Stable vs pre-release is GitHub's
   pre-release flag, not the version.
 - `.github/workflows/release.yml` only creates a *draft* (pinned actions,
   minimal permissions; `tests/test_release_workflow.py` pins this). Changes

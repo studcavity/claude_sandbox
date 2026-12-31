@@ -23,6 +23,7 @@ channel choice, install-mode detection) are separate from the I/O so they are
 tested without a network.
 """
 import dataclasses
+import fcntl
 import hashlib
 import importlib.metadata
 import json
@@ -76,16 +77,6 @@ class Release:
     url: str
     sha256: str       # hex, from GitHub's digest of the asset
     size: int
-
-    def to_json(self):
-        return {"version": str(self.version), "tag": self.tag,
-                "prerelease": self.prerelease, "filename": self.filename,
-                "url": self.url, "sha256": self.sha256, "size": self.size}
-
-    @classmethod
-    def from_json(cls, d):
-        return cls(Version(d["version"]), d["tag"], bool(d["prerelease"]),
-                   d["filename"], d["url"], d["sha256"], int(d["size"]))
 
 
 # --- pure decisions -------------------------------------------------------- #
@@ -235,13 +226,17 @@ def _write_json(path, data):
 
 
 def read_cache(path):
-    """-> (checked_at, ok, [Release]); (0, False, []) when absent or unreadable."""
+    """-> (checked_at, ok, raw API list); (0, False, []) when absent or unreadable.
+    The raw list is cached, not the parsed releases, so what is read back goes
+    through the same checks (`parse_releases`) as a fresh answer."""
     try:
         with open(path) as f:
             d = json.load(f)
-        return (float(d["checked_at"]), bool(d["ok"]),
-                [Release.from_json(r) for r in d["releases"]])
-    except (OSError, ValueError, KeyError, TypeError, InvalidVersion):
+        raw = d["releases"]
+        if not isinstance(raw, list):
+            raise TypeError("releases is not a list")
+        return float(d["checked_at"]), bool(d["ok"]), raw
+    except (OSError, ValueError, KeyError, TypeError):
         return 0.0, False, []
 
 
@@ -258,7 +253,8 @@ def _read_capped(resp, limit):
 
 
 def fetch_releases(urlopen=urllib.request.urlopen):
-    """The public releases list, parsed. UpdateError on any failure."""
+    """The public releases list as GitHub sent it (a list of dicts).
+    UpdateError on any failure."""
     req = urllib.request.Request(API_URL, headers={
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -266,35 +262,38 @@ def fetch_releases(urlopen=urllib.request.urlopen):
     })
     try:
         with urlopen(req, timeout=FETCH_TIMEOUT) as resp:
-            return parse_releases(json.loads(_read_capped(resp, MAX_API_BYTES)))
+            raw = json.loads(_read_capped(resp, MAX_API_BYTES))
     except (OSError, ValueError, UpdateError) as e:
         raise UpdateError(str(e) or type(e).__name__) from None
+    if not isinstance(raw, list):
+        raise UpdateError("unexpected response from the releases API")
+    return raw
 
 
 def known_releases(now=time.time, fetch=fetch_releases, cache_path=None, force=False):
     """The releases, from the cache when it is fresh, else the network (the
-    stale list is kept when that fails). -> (releases, error or None)."""
+    stale list is kept when that fails). -> ([Release], error or None)."""
     path = cache_path or os.path.join(cache_dir(), "update-check.json")
     checked_at, ok, cached = read_cache(path)
     if not force and cache_is_fresh(checked_at, ok, now()):
-        return cached, None
+        return parse_releases(cached), None
     try:
-        fresh, err = fetch(), None
+        raw, err = fetch(), None
     except UpdateError as e:
-        fresh, err = cached, str(e)
+        raw, err = cached, str(e)
     try:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        _write_json(path, {"checked_at": now(), "ok": err is None,
-                           "releases": [r.to_json() for r in fresh]})
+        _write_json(path, {"checked_at": now(), "ok": err is None, "releases": raw})
     except OSError:
         pass                      # a cache that can't be written is only slower
-    return fresh, err
+    return parse_releases(raw), err
 
 
 def download_wheel(release, dest_dir, urlopen=urllib.request.urlopen):
     """Download the release's wheel into `dest_dir` and check it against GitHub's
-    digest before it is ever handed to uv. -> the file's path. Wheels of other
-    versions in `dest_dir` are removed (uv's receipt points at the newest)."""
+    digest before it is ever handed to uv. -> the file's path. Older wheels stay
+    until the install has worked (`prune_wheels`): uv's receipt for the tool
+    still points at one of them."""
     os.makedirs(dest_dir, mode=0o700, exist_ok=True)
     final = os.path.join(dest_dir, release.filename)
     sha = hashlib.sha256()
@@ -319,24 +318,73 @@ def download_wheel(release, dest_dir, urlopen=urllib.request.urlopen):
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
-    for name in os.listdir(dest_dir):
-        if name.endswith(".whl") and name != release.filename:
-            os.unlink(os.path.join(dest_dir, name))
     return final
 
 
-def install(release, run=subprocess.run, which=shutil.which, download=download_wheel):
-    """Install `release` over this tool environment. UpdateError if it can't."""
+def prune_wheels(keep):
+    """Delete the other wheels beside `keep`: the one uv's receipt points at now."""
+    dest = os.path.dirname(keep)
+    try:
+        for name in os.listdir(dest):
+            if name.endswith(".whl") and name != os.path.basename(keep):
+                os.unlink(os.path.join(dest, name))
+    except OSError:
+        pass                      # leftovers only cost disk
+
+
+_held: list = []   # open lock files: a lock lasts as long as its file stays open
+
+
+def lock_path():
+    return os.path.join(cache_dir(), "session.lock")
+
+
+def hold_session_lock(path=None):
+    """Mark this process as a running csbx: a shared lock held until it exits.
+    An update replaces the tool's whole environment, which a running session
+    still imports from (it loads modules lazily while landing PRs and tearing
+    down), so `install` refuses while any such lock is held. Waits only while an
+    install is in progress. Best effort: if the file can't be locked, carry on."""
+    path = path or lock_path()
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        f = open(path, "a")
+        fcntl.flock(f, fcntl.LOCK_SH)
+    except OSError:
+        return
+    _held.append(f)
+
+
+def install(release, run=subprocess.run, which=shutil.which, download=download_wheel,
+            path=None):
+    """Install `release` over this tool environment. UpdateError if it can't,
+    including when other csbx processes are running (see hold_session_lock)."""
     uv = which("uv")
     if not uv:
         raise UpdateError("`uv` is not on PATH (https://docs.astral.sh/uv/)")
-    wheel = download(release, os.path.join(cache_dir(), "wheels"))
+    path = path or lock_path()
     try:
-        r = run(install_argv(wheel, uv), timeout=INSTALL_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise UpdateError(f"uv failed: {e}") from None
-    if r.returncode:
-        raise UpdateError(f"uv tool install exited {r.returncode}")
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        lock = open(path, "a")
+    except OSError as e:
+        raise UpdateError(f"couldn't open the update lock: {e}") from None
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        lock.close()
+        if isinstance(e, BlockingIOError):
+            raise UpdateError("other csbx sessions are running: update when they have "
+                              "finished (it replaces the code they are running)") from None
+        raise UpdateError(f"couldn't take the update lock: {e}") from None
+    with lock:                    # held through the install; closing it releases it
+        wheel = download(release, os.path.join(cache_dir(), "wheels"))
+        try:
+            r = run(install_argv(wheel, uv), timeout=INSTALL_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise UpdateError(f"uv failed: {e}") from None
+        if r.returncode:
+            raise UpdateError(f"uv tool install exited {r.returncode}")
+        prune_wheels(wheel)
 
 
 # --- the two entry points ---------------------------------------------------- #
