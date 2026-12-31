@@ -203,18 +203,18 @@ def args(**kw):
 
 def test_refresh_argv_carries_what_decides_the_image_names():
     cmd = cs.refresh_argv(args(image="images:ubuntu/24.04", disk_size="30GiB",
-                               no_deps=True), "py", "/x/claude_sandbox.py")
-    assert cmd[:3] == ["py", "/x/claude_sandbox.py", "--refresh-images"]
+                               no_deps=True), "py")
+    assert cmd[:4] == ["py", "-m", "claude_sandbox", "--refresh-images"]
     for pair in (["--cli", "incus"], ["--max-age", "7.0"], ["--hard-max-age", "30.0"],
                  ["--repo", "o/r"], ["--image", "images:ubuntu/24.04"],
                  ["--disk-size", "30GiB"]):
         i = cmd.index(pair[0])
         assert cmd[i:i + 2] == pair
     assert "--no-deps" in cmd
-    plain = cs.refresh_argv(args(repo=None), "py", "s")
+    plain = cs.refresh_argv(args(repo=None), "py")
     assert "--repo" not in plain and "--image" not in plain and "--no-deps" not in plain
     assert "--nesting" not in plain
-    assert "--nesting" in cs.refresh_argv(args(nesting=True), "py", "s")
+    assert "--nesting" in cs.refresh_argv(args(nesting=True), "py")
 
 
 def test_the_refresher_is_detached_and_logs_to_a_file(monkeypatch, tmp_path):
@@ -292,11 +292,11 @@ def test_the_refresher_builds_the_image_the_launch_used(
     launch = sandbox.Sandbox(make_args(repo="o/r", allow_files=approved))
     launch.load_deps()
     launch.resolve_files()
-    argv = cs.refresh_argv(launch.args, "py", "s")
+    argv = cs.refresh_argv(launch.args, "py")
     if changed:                         # after the approval
         repo["claude_sandbox_host.yaml"] = \
             repo["claude_sandbox_host.yaml"].replace("~/key", "~/other")
-    refresher = options.build_parser().parse_args(argv[2:])
+    refresher = options.build_parser().parse_args(argv[3:])
     options.normalize_args(refresher)
     built = []
     monkeypatch.setattr(cs, "ensure_base_image", lambda *a, **k: "base")

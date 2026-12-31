@@ -11,9 +11,9 @@ generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-11-19T01:06:00Z" }
 Source layout. For usage start at the repository's top-level `README.md`; the
 reasoning behind this layout is in [Spec 09](../decisions/09-package-layout.md).
 
-Outside the package: `run.sh` (shim that execs `claude_sandbox/__main__.py`),
-`scripts/` (`sandbox_check.py`, `smoke.sh`, `final-check.sh`), `rulesets/`
-(GitHub rulesets), `tests/`, `docs/`, `todo/` (follow-up requests, filed as
+Outside the package: `scripts/` (`sandbox_check.py` for CI, `release_check.py`,
+`smoke.sh`, `final-check.sh`), `rulesets/` (this repo's own GitHub rulesets; the
+launcher's base ruleset is `claude_sandbox/data/rulesets/`), `tests/`, `docs/`, `todo/` (follow-up requests, filed as
 issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 
 ## Rules of the layout
@@ -36,7 +36,7 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 ## Modules
 | file | role |
 | --- | --- |
-| `__main__.py` | entry point (`run.sh` execs it; `python -m claude_sandbox` too): puts the repo root on `sys.path`, runs the venv bootstrap, calls `cli.main()` |
+| `__main__.py` | `python -m claude_sandbox`: calls `cli.main()` (the installed `csbx` command is `cli:main` directly; the environment is uv's business, there is no bootstrap) |
 | `cli.py` | `main()` and the launch sequence (`_launch`), the background image refresh |
 | `options.py` | command-line defaults, the argument parser, normalising and validating arguments |
 | `sandbox.py` | `Sandbox`: one container's lifecycle (create, secrets, clone, session, teardown), backend choice, the USB prompt |
@@ -45,9 +45,10 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 | `ci_watch.py` | watching CI on the session's PRs before teardown: check-run states, which stacked branches matter, the resume prompt, restacking children onto a fix |
 | `mergecheck.py` | the final check's built-in test that each session branch merges cleanly into its base (conflicts only; being behind is fine) |
 | `shell.py` | the shell snippets run in the container (marker file, git config, secrets, the session command) |
+| `update.py` | the boot-time update check and `--self-update`: GitHub Releases, channels, digest-checked wheel download, `uv tool install` |
 | `session_tool.py` | install the commit checker in the sandbox as `sandbox-check` |
 | `credentials.py` | the Claude OAuth token file and the secrets piped into a session |
-| `paths.py` | where the checkout's directories are (root, `data/`, `rulesets/`) |
+| `paths.py` | where things live: the package, `data/` (everything read at run time, so a wheel carries it), and `is_checkout()` |
 | `bootstrap.py` | stdlib-only: create `venv/`, install requirements, re-exec |
 | `update.py` | offer to `git pull` when this checkout is behind |
 | `sessions.py` | session ids (Docker-style names), branch prefix, stale-key reaping, protection check |
@@ -60,7 +61,7 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 | `backends/base.py` | `Backend`: the parts of a launch that depend on where the code comes from (credential, clone, CLAUDE.md access text, landing) |
 | `backends/github.py` | the GitHub backend: deploy key, clone over SSH, PRs and provenance, protection and Actions checks |
 | `backends/local.py` | the local backend (`--local`): bundle in, bundle out, import into the host repo, review report, `--recover` |
-| `backends/none.py` | the no-repo backend (`--no-repo`): no repository, no credential, nothing comes out; its own short session `CLAUDE.md` (`data/sandbox_CLAUDE_none.md`) and docs (`docs/session/none/`) |
+| `backends/none.py` | the no-repo backend (`--no-repo`): no repository, no credential, nothing comes out; its own short session `CLAUDE.md` (`data/sandbox_CLAUDE_none.md`) and docs (`data/session_docs/none/`) |
 | `container/incus.py` | `Container`: thin wrapper over `incus` (or `lxc`) |
 | `container/images.py` | cached base/deps images, applying deps into a container |
 | `container/deps.py` | parse/validate/download `claude_sandbox_deps.yaml` |
@@ -81,6 +82,6 @@ issues by CI), `claude_sandbox_deps.yaml` (this repo's own sandbox deps).
 | `portable/todo.py` | the `todo/<name>.md` follow-up request format (name, size, heading) |
 | `portable/untrusted.py` | sanitising session text, and the credential scan |
 | `portable/names.py` | session-name and branch-root rules shared with the checker |
-| `session_docs.py` | assemble `docs/session/` (common + this backend) into the OKF bundle shipped to `~/.claude/docs/sandbox/` |
+| `session_docs.py` | assemble `data/session_docs/` (common + this backend) into the OKF bundle shipped to `~/.claude/docs/sandbox/` |
 | `data/sandbox_CLAUDE.md` | template for the sandbox's `~/.claude/CLAUDE.md` |
 | `data/templates/` | PR and issue text |

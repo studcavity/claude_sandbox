@@ -1,5 +1,5 @@
 """
-claude_sandbox/cli.py - throwaway LXD/Incus container for a Claude Code session.
+csbx - throwaway LXD/Incus container for a Claude Code session.
 
 What it does:
   1. Launches an ephemeral container.
@@ -40,17 +40,17 @@ Claude auth, first match wins:
   - Otherwise, run /login inside Claude Code.
 Secrets are piped into the container over stdin, never put on a command line.
 
-Before launching, it checks whether this checkout is behind its upstream and,
-on a terminal, offers to `git pull` (skip with --no-update-check). On first run
-it creates ./venv from requirements.txt and re-runs itself inside it.
+Before launching, it checks GitHub Releases for a newer csbx and, on a
+terminal, offers to install it (skip with --no-update-check; --self-update
+installs now; --update-channel pre-release opts into pre-releases).
 
 Examples:
-  ./run.sh myproject                    # deploy key + clone of <github-user>/myproject
-  ./run.sh other-user/proj              # a repo under another owner
-  ./run.sh proj --model opus            # pick the session model
-  ./claude_sandbox.py --local ~/src/proj           # a git repo on this machine, no GitHub
-  ./claude_sandbox.py --account-key                # no repo: account-wide key
-  ./claude_sandbox.py --setup-token                # one-time Claude login token
+  csbx myproject                    # deploy key + clone of <github-user>/myproject
+  csbx other-user/proj              # a repo under another owner
+  csbx proj --model opus            # pick the session model
+  csbx --local ~/src/proj           # a git repo on this machine, no GitHub
+  csbx --account-key                # no repo: account-wide key
+  csbx --setup-token                # one-time Claude login token
 """
 
 import argparse
@@ -59,6 +59,7 @@ import re
 from claude_sandbox import provenance
 from claude_sandbox import repo_config
 from claude_sandbox import sessions
+from claude_sandbox import update
 from claude_sandbox.container import deps
 from claude_sandbox.container import host
 from claude_sandbox.container import mounts
@@ -115,7 +116,7 @@ def size_arg(text):
 
 # --------------------------------------------------------------------------- #
 def build_parser():
-    p = argparse.ArgumentParser(prog="claude_sandbox", description=__doc__,
+    p = argparse.ArgumentParser(prog="csbx", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("repository", nargs="?", metavar="REPOSITORY",
                    help="repo to clone with a repo-scoped deploy key: a bare "
@@ -155,9 +156,18 @@ def build_parser():
                         f"$CLAUDE_SANDBOX_GITHUB_USER or {DEFAULT_GITHUB_USER})")
     p.add_argument("--no-user-check", action="store_true",
                    help="don't require gh to be logged in as --github-user")
+    p.add_argument("--version", action="version", version=update.version_string())
     p.add_argument("--no-update-check", action="store_true",
-                   help="don't check whether this checkout is behind its "
-                        "upstream (and offer to git pull)")
+                   help="don't check GitHub Releases for a newer csbx "
+                        "(and offer to install it)")
+    p.add_argument("--self-update", action="store_true",
+                   help="install the latest release of the update channel "
+                        "now, without asking, and exit")
+    p.add_argument("--update-channel", choices=update.CHANNELS, metavar="CHANNEL",
+                   help="which releases updates follow, remembered for later "
+                        "launches: 'stable' (default) or 'pre-release' "
+                        "(releases GitHub marks as pre-release too). "
+                        f"${update.CHANNEL_ENV} overrides it")
     p.add_argument("--read-only", action="store_true",
                    help="make the deploy key read-only (no push)")
     p.add_argument("--no-pr", action="store_true",

@@ -1,6 +1,6 @@
 """backends/local.py - the local backend: a git repo on the host.
 
-`./run.sh --local PATH` works on a git repository on this machine, with no
+`csbx --local PATH` works on a git repository on this machine, with no
 GitHub (or any other remote) involved. See docs/dev/decisions/08-local-backend.md.
 
 The trust boundary is a **git bundle** in each direction:
@@ -446,7 +446,7 @@ class LocalBackend(Backend):
     def recovery_hint(self):
         if self.work_kept:
             log("the session's work is kept on its volume; import it with: "
-                f"./run.sh --local {shlex.quote(self.primary)} --recover")
+                f"csbx --local {shlex.quote(self.primary)} --recover")
         else:
             log("warning: the work directory was not a kept volume, so the "
                 "session's unexported work is lost")

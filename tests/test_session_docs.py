@@ -1,5 +1,5 @@
 """session_docs.py: the OKF bundle a session reads on demand, assembled from
-docs/session/common plus its backend's directory. Pure file reads; no containers."""
+claude_sandbox/data/session_docs/common plus its backend's directory. Pure file reads; no containers."""
 import io
 import os
 import re

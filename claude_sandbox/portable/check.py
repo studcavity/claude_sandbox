@@ -1,6 +1,7 @@
 """portable/check.py - lint the work record of a range of commits (CI).
 
     python scripts/sandbox_check.py BASE HEAD [--strict] [--fresh]
+    python -m claude_sandbox.portable.check BASE HEAD ...      (same thing)
 
 Prints GitHub annotations (`::error::` and `::warning::`) for every
 commit in BASE..HEAD that breaks a rule, and exits 1 if there is any error
@@ -36,6 +37,7 @@ import argparse
 import collections
 import re
 import subprocess
+import sys
 
 from claude_sandbox.portable import todo
 from claude_sandbox.portable import untrusted
@@ -277,3 +279,6 @@ def main(argv=None):
     print(f"checked {a.base}..{a.head}: {errors} error(s), {warnings} warning(s)")
     return 1 if errors or (a.strict and warnings) else 0
 
+
+if __name__ == "__main__":  # python -m claude_sandbox.portable.check (the session's sandbox-check)
+    sys.exit(main())

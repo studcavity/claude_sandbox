@@ -39,8 +39,11 @@ without one. With `rulesets/require-sandbox-provenance.json` applied, the merge
 stays blocked until you re-check:
 
 ```
-./venv/bin/python -m claude_sandbox.provenance OWNER/REPO --pr N
+$(uv tool dir)/claude-sandbox/bin/python -m claude_sandbox.provenance OWNER/REPO --pr N
 ```
+
+(The launcher prints this command, with the right interpreter path, when a status
+is not `success`.)
 
 Fixes: drop or re-sign foreign commits, or
 `git rebase --exec 'git commit --amend --no-edit -S' origin/main` with your own SSH

@@ -358,7 +358,7 @@ class GitHubBackend(Backend):
 
     def protect_default_branch(self):
         """Check that the default branch requires PRs; if it doesn't, offer
-        (on a terminal, default no) to apply rulesets/protect-main.json.
+        (on a terminal, default no) to apply data/rulesets/protect-main.json.
         Advice only: never blocks the launch. What is still missing afterwards
         becomes host-side warnings (self.host_warnings: printed now and in the
         exit summary); nothing about the repo's protection reaches the

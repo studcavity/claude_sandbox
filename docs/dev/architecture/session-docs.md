@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: "Session docs: the bundle embedded in every container"
-description: "How docs/session is assembled per backend and shipped into the sandbox, and why the always-loaded CLAUDE.md stays small."
+description: "How the session docs (claude_sandbox/data/session_docs) are assembled per backend and shipped into the sandbox, and why the always-loaded CLAUDE.md stays small."
 tags: [architecture, session, docs]
 generated: { by: "claude-code/claude-sonnet-5-5", at: "2026-11-19T01:06:00Z" }
 sources:
@@ -32,7 +32,7 @@ would hand a prompt-injected session that map.
 # Source layout
 
 ```
-docs/session/
+claude_sandbox/data/session_docs/
   common/     concepts both backends share
   github/     this backend's own concepts, and its root index.md
   local/      same, for --local

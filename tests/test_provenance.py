@@ -4,8 +4,10 @@ ssh-keygen (the code under test relies on git's own %G?/%GF checks); GitHub
 is faked."""
 import base64
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 import types
 
 import pytest
@@ -359,7 +361,8 @@ def test_post_session_reports_each_pr_and_survives_failures():
                    sp.Outcome(2, "failed", "head moved")]
     text = sp.format_outcomes(out, "o/r")
     assert "#1: success" in text and "--pr 2" in text and "--pr 1" not in text
-    assert ("./venv/bin/python -m claude_sandbox.provenance "
+    # the launcher's own interpreter: no venv to activate, any directory
+    assert (f"{shlex.quote(sys.executable)} -m claude_sandbox.provenance "
             "o/r --pr 2 --override \"REASON\"") in text
 
 

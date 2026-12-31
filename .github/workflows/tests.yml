@@ -59,7 +59,7 @@ jobs:
           fi
           shellcheck --version
       - name: Lint (shellcheck)
-        run: shellcheck run.sh scripts/*.sh .githooks/*
+        run: shellcheck scripts/*.sh .githooks/*
       - name: Install gh and openssl
         # tests/integration/test_gh.py drives the real gh against a local HTTPS
         # server made with openssl, and skips without either. Not on the

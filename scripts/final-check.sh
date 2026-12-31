@@ -12,5 +12,5 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 pip install -q -r requirements-dev.txt
 ruff check claude_sandbox scripts tests
 python -m mypy claude_sandbox scripts/*.py
-shellcheck run.sh scripts/*.sh .githooks/*
+shellcheck scripts/*.sh .githooks/*
 python -m pytest -q -p no:cacheprovider -n auto

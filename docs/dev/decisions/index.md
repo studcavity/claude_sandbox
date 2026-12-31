@@ -18,6 +18,7 @@ Each spec is meant to be its own PR.
 | [07](07-untrusted-ci-context.md) | new | Check that CI runs of session code are untrusted, and offer the settings that make them so; repo security gaps (including branch protection) shown only as host-side warnings, never to the session |
 | [08](08-local-backend.md) | new | A local-repo backend: work on a host git repo through bundles in and out, with a `Backend` refactor |
 | [09](09-package-layout.md) | new | A `claude_sandbox/` package with grouped subpackages, `scripts/`, `config/` instead of 30 flat modules (PR 1: the move; PR 2: clean-up) |
+| [10](10-standalone-package.md) | new | csbx as an installed wheel from GitHub releases: `uv tool install`, a release-based update check with stable and pre-release channels, immutable tags; `run.sh` and the venv bootstrap are gone |
 
 ## Suggested order
 

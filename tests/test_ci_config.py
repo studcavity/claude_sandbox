@@ -17,7 +17,7 @@ STRICT = "set -euo pipefail"
 
 
 def shell_scripts(root):
-    found = [os.path.join(root, p) for p in ("run.sh", "scripts/smoke.sh")]
+    found = [os.path.join(root, "scripts/smoke.sh")]
     found += sorted(glob.glob(os.path.join(root, ".githooks", "*")))
     found += sorted(glob.glob(os.path.join(root, "scripts", "*.sh")))
     return sorted(set(found))
@@ -33,15 +33,13 @@ def test_every_shell_script_runs_in_strict_mode(repo_root):
         assert any(l.strip() == STRICT for l in head), f"{path}: no '{STRICT}'"
 
 
-def test_run_sh_still_works_with_no_arguments(repo_root, tmp_path):
-    """-u must not break an empty "$@" in the shim."""
-    fake = tmp_path / "python3"
-    fake.write_text('#!/bin/sh\necho "args=$#"\n')
-    fake.chmod(0o755)
-    p = subprocess.run(["bash", os.path.join(repo_root, "run.sh")],
-                       capture_output=True, text=True,
-                       env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"})
-    assert p.returncode == 0 and p.stdout.strip() == "args=1"  # script path only
+def test_run_sh_is_gone_and_csbx_is_the_entry_point(repo_root):
+    """The launcher is an installed command (`uv tool install` of a release
+    wheel), not a checkout shim."""
+    assert not os.path.exists(os.path.join(repo_root, "run.sh"))
+    with open(os.path.join(repo_root, "pyproject.toml"), "rb") as f:
+        cfg = tomllib.load(f)
+    assert cfg["project"]["scripts"] == {"csbx": "claude_sandbox.cli:main"}
 
 
 # -- the pre-push hook keeps working under pipefail ------------------------- #
@@ -201,7 +199,7 @@ def test_ci_has_a_stable_gate_job_over_the_matrix(workflow):
     assert "always()" in str(gate["if"])
 
 
-def test_only_the_incus_job_is_on_a_github_hosted_runner(repo_root):
+def test_only_the_incus_and_release_jobs_are_on_github_hosted_runners(repo_root):
     """Everything runs on the self-hosted ARC runner; `integration` needs a
     VM for real incus, which an ARC pod isn't."""
     runners = {}

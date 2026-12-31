@@ -4,8 +4,8 @@ Run a Claude Code session against your repository inside a throwaway
 container, and get back pull requests instead of a changed machine.
 
 ```
-./run.sh my-repo              # a bare name is looked up under --github-user
-./run.sh --local ~/src/proj   # a repo that isn't on GitHub
+csbx my-repo              # a bare name is looked up under --github-user
+csbx --local ~/src/proj   # a repo that isn't on GitHub
 ```
 
 When you exit, the container and its credentials are destroyed. What the
@@ -42,15 +42,18 @@ what it does and does not stop.
 
 ## Requirements
 
-Linux host with Incus (your user in `incus-admin`), Python 3.12+, and for
-GitHub sessions `gh` logged in as the account you launch as (without the
-`workflow` scope). Whether a session is GitHub or local is chosen at each
+**Linux host only.** Incus (your user in `incus-admin`), [uv](https://docs.astral.sh/uv/)
+to install csbx (it brings Python 3.12+), and for GitHub sessions `gh` logged in as the
+account you launch as (without the `workflow` scope). csbx is installed from a GitHub
+release wheel and updates itself on launch:
+[Install and update](docs/host/guides/install-and-update.md). Whether a session is GitHub or local is chosen at each
 launch, not by the repo: the same repo can be launched either way.
 Details: [Getting started](docs/host/guides/getting-started.md).
 
 ## Where to go next
 
 **Use it**
+- [Install and update](docs/host/guides/install-and-update.md): `uv tool install`, release channels, `--self-update`
 - [Getting started](docs/host/guides/getting-started.md): first launch, model, Claude login
 - [Local repositories](docs/host/guides/local-repos.md): `--local`, bundles in and out, crash recovery
 - [Concurrent sessions](docs/host/guides/concurrent-sessions.md): identity, branches, PRs, held branches
@@ -74,7 +77,8 @@ Details: [Getting started](docs/host/guides/getting-started.md).
 - [Architecture and package layout](docs/dev/architecture/package-layout.md)
 - [Session docs](docs/dev/architecture/session-docs.md): what the in-container Claude is told, and how
 - [Design decisions](docs/dev/decisions/index.md): specs 01-09 and why
+- [Cutting a release](docs/dev/architecture/releasing.md): tags, the release workflow, immutable releases
 - [Contributing and testing](CLAUDE.md)
 
-`./run.sh --help` lists every flag. `docs/` is three OKF bundles, one per reader
+`csbx --help` lists every flag. `docs/` is three OKF bundles, one per reader
 (operator, in-container session, maintainer); see [`docs/README.md`](docs/README.md).
