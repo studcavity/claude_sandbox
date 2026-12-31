@@ -48,7 +48,8 @@ can push with its deploy key and nothing else.[^land]
   `CODEOWNERS`, the deps/host files or a `setup:` script (and any branch built
   on one) gets no PR; review it by hand. A branch that already has an open PR is
   reported as open, not held. In an interactive terminal the launcher
-  asks `Open a PR for it anyway? [y/N]` (default no). A branch whose tip can't
+  asks `Open a PR for it anyway? [y/N/d = show diff]` (default no); `d` shows the
+  branch's diff there in the terminal. A branch whose tip can't
   be pinned, or that moves while landing, is never overridable. These files run
   with extra privilege (CI with Actions secrets; root and the deploy key in
   every future sandbox), so they are how an injected session would persist.

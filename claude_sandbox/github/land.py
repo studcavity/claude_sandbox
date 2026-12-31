@@ -29,7 +29,7 @@ from claude_sandbox.container import host
 from claude_sandbox.github import labels
 from claude_sandbox.github import templates
 from claude_sandbox.portable import untrusted
-from claude_sandbox.github.gh import GitHubError, gh_api
+from claude_sandbox.github.gh import GitHubError, gh_api, gh_diff
 from claude_sandbox.sessions import BRANCH_ROOT, branch_prefix
 
 # One row of the exit summary. base is the PR's target: always the default
@@ -81,6 +81,36 @@ def clean_text(text, limit):
     """Make untrusted text safe to paste into a PR: one line, no control
     characters, no backticks (the body fences it), and no live @-mentions."""
     return untrusted.one_line(text, limit, backticks_to_quotes=True)
+
+
+def visible(diff):
+    """A diff safe to print on a terminal, hiding nothing: every control or
+    invisible character (escape codes that could repaint the screen, bidi
+    overrides that reorder code) is spelled out, not passed on or dropped."""
+    text = diff.replace("\r\n", "\n").replace("\t", "    ")
+    return "".join(c if c == "\n" or c.isprintable()
+                   else c.encode("unicode_escape").decode() for c in text)
+
+
+def branch_diff(repo, default, cmp_):
+    """What a yes would approve: the diff from `default` to the exact commit
+    `cmp_` examined, made printable. Never raises; says so when it can't show
+    all of it."""
+    tip = checked_tip(cmp_)
+    if not tip:
+        return ("Can't pin the branch tip (250+ commits?): review it on "
+                "GitHub.\n")
+    try:
+        text = gh_diff(_compare_path(repo, default, tip))
+    except GitHubError as e:
+        return (f"Couldn't fetch the diff ({clean_text(str(e), 300)}): review "
+                "it on GitHub.\n")
+    files = len(cmp_.get("files") or [])
+    shown = len(re.findall(r"^diff --git ", text, re.M))
+    if files >= 300 or shown < files:
+        text = (f"*** INCOMPLETE: {shown} of {files}{'+' * (files >= 300)} "
+                "changed files shown; review the rest on GitHub. ***\n" + text)
+    return visible(text)
 
 
 MAX_CAVEATS = 10
@@ -242,8 +272,9 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
     Every PR targets the default branch, so a branch built on another of the
     session's branches shows their commits too (and is held if they are).
 
-    `confirm(branch, detail) -> bool`, when given, is asked before a branch
-    held for its files is opened anyway; None (non-interactive) keeps the hold.
+    `confirm(branch, detail, diff) -> bool`, when given, is asked before a
+    branch held for its files is opened anyway (`diff()` returns what a yes
+    would approve); None (non-interactive) keeps the hold.
 
     `compare` and `open_prs` are optional zero-argument callables returning the
     two read-only GitHub answers this needs (see `land`, which fetches them
@@ -268,7 +299,8 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
     if open_:
         return Landed(branch, open_[0].get("base", {}).get("ref", default),
                       "exists", open_[0]["html_url"], cum["ahead_by"], hits)
-    if hold and not (confirm and confirm(branch, hold)):
+    if hold and not (confirm and confirm(
+            branch, hold, lambda: branch_diff(repo, default, cum))):
         return Landed(branch, default, "held", hold, cum["ahead_by"])
     tip = checked_tip(cum)
     if not tip:
@@ -375,8 +407,8 @@ def recheck(repo, baseline, confirm=None):
     again, and its PR closed unless they say yes.
 
     `baseline`: {branch: Landed.hits}, updated in place (a yes records the new
-    versions, a close drops the branch). `confirm(branch, detail) -> bool`;
-    None (no terminal) closes. -> [(branch, changed paths, "kept", "closed" or
+    versions, a close drops the branch). `confirm(branch, detail, diff) ->
+    bool` (as for `land_branch`); None (no terminal) closes. -> [(branch, changed paths, "kept", "closed" or
     "close-failed")].
 
     A PR's CI runs the branch's workflows with the repo's secrets, so such a
@@ -388,13 +420,14 @@ def recheck(repo, baseline, confirm=None):
     extra = setup_script_paths(repo, default)
     out = []
     for branch, seen in sorted(baseline.items()):
-        now = privileged_state(
-            gh_api("GET", _compare_path(repo, default, branch)), extra)
+        cum = gh_api("GET", _compare_path(repo, default, branch))
+        now = privileged_state(cum, extra)
         changed = sorted({path for path, version in now
                           if not version or (path, version) not in seen})
         if not changed or not gh_api("GET", _open_pr_path(repo, branch)):
             continue            # nothing new, or no PR left to ask about
-        if confirm and confirm(branch, _listed(changed)):
+        if confirm and confirm(branch, _listed(changed),
+                               lambda: branch_diff(repo, default, cum)):
             baseline[branch] = tuple(sorted(now))
             out.append((branch, changed, "kept"))
         else:

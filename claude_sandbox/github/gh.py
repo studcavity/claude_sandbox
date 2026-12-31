@@ -93,6 +93,16 @@ def _gh_api_live(method, path, body=None, raw=False):
     return json.loads(r.stdout) if r.stdout.strip() else None
 
 
+def gh_diff(path):
+    """A compare endpoint as a unified diff (text) instead of JSON. Untrusted:
+    the session wrote what it holds."""
+    args = ["api", path, "-H", "Accept: application/vnd.github.diff"]
+    r = _gh(args)
+    if r.failed:
+        _fail(args, r)
+    return r.stdout
+
+
 def run_log(repo, job_id):
     """`gh run view --job <id> --log-failed`: the log of a job's failed steps."""
     args = ["run", "view", "--repo", validate_repo(repo), "--job",

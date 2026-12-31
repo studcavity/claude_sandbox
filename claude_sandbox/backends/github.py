@@ -12,6 +12,7 @@ Every GitHub call goes through the host's `gh` login (gh).
 import functools
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -28,7 +29,7 @@ from claude_sandbox.backends.base import Backend
 from claude_sandbox.container.incus import HOME
 from claude_sandbox.github.gh import (GitHubError, gh_api, github_login, repo_owner,
                             token_scopes, workflow_push_warning)
-from claude_sandbox.util import log
+from claude_sandbox.util import log, sigint_to_child
 
 
 
@@ -146,7 +147,34 @@ def ask_checks(branch, checks):
         return False
 
 
-def confirm_held(branch, detail):
+_DIFF_COLOURS = (("@@", "36"), ("diff --git", "1"), ("+", "32"), ("-", "31"))
+
+
+def show_diff(text):
+    """Page a diff already made printable (land.visible), coloured here: the
+    only escape codes `less -R` sees are ours."""
+    less = shutil.which("less")
+    if not (less and sys.stdout.isatty()):
+        print(text, file=sys.stderr)
+        return
+    lines = []
+    for line in text.split("\n"):
+        code = next((c for p, c in _DIFF_COLOURS if line.startswith(p)), None)
+        lines.append(f"\033[{code}m{line}\033[0m" if code else line)
+    with sigint_to_child():   # Ctrl-C belongs to the pager
+        subprocess.run([less, "-R"], input="\n".join(lines).encode())
+
+
+def ask_with_diff(question, diff):
+    """y/N, where `d` shows the diff (`diff()`) and asks again."""
+    while True:
+        answer = input(f"{question} [y/N/d = show diff] ").strip().lower()
+        if answer not in ("d", "diff"):
+            return answer in ("y", "yes")
+        show_diff(diff())
+
+
+def confirm_held(branch, detail, diff):
     """Ask whether to open a PR for a branch held for touching privileged
     files. Default no; no answer (EOF) is no. Both strings are session text,
     so they are sanitised before they reach the terminal."""
@@ -155,21 +183,20 @@ def confirm_held(branch, detail):
           "privilege once merged or on CI; review the diff first.",
           file=sys.stderr)
     try:
-        return input("Open a PR for it anyway? [y/N] ").strip().lower() in (
-            "y", "yes")
+        return ask_with_diff("Open a PR for it anyway?", diff)
     except EOFError:
         return False
 
 
-def confirm_changed(branch, detail):
+def confirm_changed(branch, detail, diff):
     """Ask again about an open PR whose privileged files the session has since
     added to or edited. Default no; no answer (EOF, Ctrl-C) is no."""
     print(f"\n⚠ {github_land.clean_text(branch, 120)}: the session changed "
           f"{github_land.clean_text(detail, 300)}\nsince you last saw it. These "
           "run with extra privilege once merged or on CI (CI for that push has "
-          "already started); review the PR's diff first.", file=sys.stderr)
+          "already started); review the diff first.", file=sys.stderr)
     try:
-        return input("Keep its PR open? [y/N] ").strip().lower() in ("y", "yes")
+        return ask_with_diff("Keep its PR open?", diff)
     except (EOFError, KeyboardInterrupt):
         return False
 

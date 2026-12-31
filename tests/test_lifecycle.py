@@ -844,7 +844,7 @@ def test_a_push_that_adds_a_workflow_closes_the_pr_after_the_resume(ci, monkeypa
     """The resumed session pushes a workflow change: the launcher's re-check
     closes the open PR before it is watched again, and it is never reopened."""
     ci.results = [[run_("completed", "failure")]]
-    monkeypatch.setattr(bg, "confirm_changed", lambda branch, detail: False)
+    monkeypatch.setattr(bg, "confirm_changed", lambda branch, detail, diff: False)
     ci.compare_files = lambda n: ([{"filename": "a.py"}] if n <= 1 else
                                   [{"filename": "a.py"},
                                    {"filename": ".github/workflows/ci.yml"}])
@@ -880,9 +880,9 @@ def test_an_approved_privileged_branch_is_asked_again_only_if_edited(
                                     "status": "modified", "sha": "1"}])
     asked, again, posted = [], [], []
     monkeypatch.setattr(bg, "confirm_held",
-                        lambda branch, detail: asked.append(branch) or True)
+                        lambda branch, detail, diff: asked.append(branch) or True)
     monkeypatch.setattr(bg, "confirm_changed",
-                        lambda branch, detail: again.append(branch) or True)
+                        lambda branch, detail, diff: again.append(branch) or True)
     monkeypatch.setattr(provenance, "post_session",
                         lambda repo, landed, **k: posted.extend(landed) or [])
     assert cs.main(argv(ci.world)) == 0
@@ -897,9 +897,9 @@ def test_saying_no_to_an_edited_workflow_closes_the_pr_for_good(ci, monkeypatch,
     ci.results = [[run_("completed", "failure")]]
     ci.compare_files = _workflow_versions(ci)
     again = []
-    monkeypatch.setattr(bg, "confirm_held", lambda branch, detail: True)
+    monkeypatch.setattr(bg, "confirm_held", lambda branch, detail, diff: True)
     monkeypatch.setattr(bg, "confirm_changed",
-                        lambda branch, detail: again.append(branch) and False)
+                        lambda branch, detail, diff: again.append(branch) and False)
     assert cs.main(argv(ci.world)) == 0
     methods = [(m, p) for m, p, _ in ci.world.gh.calls]
     assert again == [BR] and methods.count(("PATCH", "/repos/o/r/pulls/7")) == 1
@@ -923,4 +923,4 @@ def test_asking_again_defaults_to_no(monkeypatch, answer, kept):
             raise answer
         return answer
     monkeypatch.setattr("builtins.input", fake_input)
-    assert bg.confirm_changed(BR, ".github/x.yml") is kept
+    assert bg.confirm_changed(BR, ".github/x.yml", str) is kept
