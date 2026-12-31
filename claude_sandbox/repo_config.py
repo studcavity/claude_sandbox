@@ -38,6 +38,10 @@ SAVED_FLAGS = (
     "image", "model", "disk_size", "volume_size",
 )
 
+# Typing the first asks for something, so it drops a saved second ("none").
+OVERRIDES = {"mount": "no_mounts", "allow_mounts": "no_mounts",
+             "usb": "no_usb", "allow_files": "no_files"}
+
 
 def store_name(key):
     """A directory name for a repo key (`owner/name` or a local path): safe
@@ -193,14 +197,16 @@ def digest(*parts):
 
 # -- saved flags and typed ones ------------------------------------------------- #
 def typed_flags(parser, argv):
-    """The SAVED_FLAGS that are on the command line, parsed. Comparing with the
-    defaults can't tell: a default may be typed, and `--disk-size 0` is None.
-    Changes `parser`'s defaults, so pass one made for this."""
+    """The SAVED_FLAGS and OVERRIDES that are on the command line, parsed.
+    Comparing with the defaults can't tell: a default may be typed, and
+    `--disk-size 0` is None. Changes `parser`'s defaults, so pass one made for
+    this."""
+    wanted = {*SAVED_FLAGS, *OVERRIDES}
     for action in parser._actions:
-        if action.dest in SAVED_FLAGS:
+        if action.dest in wanted:
             action.default = argparse.SUPPRESS
     return {k: v for k, v in vars(parser.parse_args(argv)).items()
-            if k in SAVED_FLAGS}
+            if k in wanted}
 
 
 def _jsonable(value):
@@ -229,14 +235,15 @@ def merge_flags(saved, typed, unsave=()):
     flags = {k: v for k, v in saved.items()
              if k in SAVED_FLAGS and k not in unsave}
     for dest, value in typed.items():
+        if dest not in SAVED_FLAGS:
+            continue
         value = _jsonable(value)
         if isinstance(value, list):
             value = [old for old in flags.get(dest, [])
                      if not any(_replaces(dest, new, old) for new in value)
                      ] + value
         flags[dest] = value
-    # asking for a mount or device turns a saved "none of those" off again
-    for dest, off in (("mount", "no_mounts"), ("usb", "no_usb")):
+    for dest, off in OVERRIDES.items():
         if dest in typed and off not in typed:
             flags.pop(off, None)
     return flags
