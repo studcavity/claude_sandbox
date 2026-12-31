@@ -194,7 +194,7 @@ def test_the_refresher_rebuilds_a_stale_deps_image(monkeypatch, builds, lock):
 # --- the launcher side ------------------------------------------------------------- #
 def args(**kw):
     base = dict(cli="incus", max_age=7.0, hard_max_age=30.0, repo="o/r", image=None,
-                disk_size=None, no_deps=False)
+                disk_size=None, no_deps=False, nesting=False)
     base.update(kw)
     return types.SimpleNamespace(**base)
 
@@ -211,6 +211,8 @@ def test_refresh_argv_carries_what_decides_the_image_names():
     assert "--no-deps" in cmd
     plain = cs.refresh_argv(args(repo=None), "py", "s")
     assert "--repo" not in plain and "--image" not in plain and "--no-deps" not in plain
+    assert "--nesting" not in plain
+    assert "--nesting" in cs.refresh_argv(args(nesting=True), "py", "s")
 
 
 def test_the_refresher_is_detached_and_logs_to_a_file(monkeypatch, tmp_path):
