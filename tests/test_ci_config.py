@@ -199,3 +199,15 @@ def test_ci_has_a_stable_gate_job_over_the_matrix(workflow):
     gate = jobs["tests-passed"]
     assert set(gate["needs"]) == set(jobs) - {"tests-passed"}
     assert "always()" in str(gate["if"])
+
+
+def test_only_the_incus_job_is_on_a_github_hosted_runner(repo_root):
+    """Everything runs on the self-hosted ARC runner; `integration` needs a
+    VM for real incus, which an ARC pod isn't."""
+    runners = {}
+    for path in glob.glob(os.path.join(repo_root, ".github", "workflows", "*.yml")):
+        with open(path) as f:
+            for name, job in yaml.safe_load(f)["jobs"].items():
+                runners[name] = job["runs-on"]
+    assert runners.pop("integration") == "ubuntu-24.04"
+    assert set(runners.values()) == {"claude-sandbox"}
