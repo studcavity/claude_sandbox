@@ -5,6 +5,7 @@ import threading
 import pytest
 
 from claude_sandbox import cli, options, repo_config, sandbox
+from claude_sandbox.backends import base
 from claude_sandbox.repo_config import NullStore, Store
 
 
@@ -246,3 +247,26 @@ def test_a_yes_that_changes_things_outside_is_never_replayed(root):
     for _ in range(2):
         assert store.ask("k", yes, replay_yes=False) is True
     assert len(asked) == 2
+
+
+@pytest.mark.parametrize("mode", ["--refresh-images", "--land-all"])
+def test_refresh_and_land_all_read_saved_files_but_not_saved_flags(root, mode):
+    launch("--tmux")
+    args = launch(mode, ok=False)
+    assert not args.tmux and args.store.dir == Store("o/r").dir
+    assert launch(mode, "--no-saved-config", ok=False).store is None
+
+
+def test_the_refresher_is_told_to_ignore_the_store(make_args):
+    argv = cli.refresh_argv(make_args(repo="o/r", no_saved_config=True),
+                            "py", "s")
+    assert "--no-saved-config" in argv
+
+
+def test_setup_scripts_of_a_saved_deps_file_are_named(root, make_args):
+    args = make_args(repo="o/r", store=Store("o/r"))
+    assert base.saved_setup_paths(args) == []
+    os.makedirs(args.store.dir)
+    with open(os.path.join(args.store.dir, "claude_sandbox_deps.yaml"), "w") as f:
+        f.write("setup:\n  - {name: s, path: tools/setup.sh}\n")
+    assert base.saved_setup_paths(args) == ["tools/setup.sh"]

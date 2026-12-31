@@ -41,6 +41,8 @@ def refresh_argv(args, python, script):
         cmd += ["--disk-size", str(args.disk_size)]
     if args.no_deps:
         cmd.append("--no-deps")
+    if getattr(args, "no_saved_config", False):
+        cmd.append("--no-saved-config")
     return cmd
 
 
@@ -107,9 +109,10 @@ def open_store(parser, args, argv):
     if args.forget_config:          # first: the store may be unreadable
         repo_config.forget(key)
         log(f"forgot everything saved for {key}")
-    if args.refresh_images or args.land_all:
-        return
     store = repo_config.Store(key)
+    if args.refresh_images or args.land_all:
+        args.store = store      # they read its files; flags are as typed
+        return
     typed = repo_config.typed_flags(options.build_parser(), argv)
     flags = repo_config.merge_flags(store.flags(), typed, args.unsave)
     repo_config.apply_flags(parser, args, flags, typed)

@@ -935,7 +935,8 @@ def test_land_passes_session_and_confirm_only(make_args, monkeypatch):
                    name="quirky-hopper", no_deps=True)
     box.backend.key_id, box.deps = 1, None
     got = []
-    monkeypatch.setattr(github_land, "land", lambda *a: got.append(a) or [])
+    monkeypatch.setattr(github_land, "land",
+                        lambda *a, extra_sensitive: got.append(a) or [])
     monkeypatch.setattr(cs.sys.stdin, "isatty", lambda: False)
     box.land()
     assert got == [("o/r", "quirky-hopper", None)]  # no prompt
@@ -1278,7 +1279,7 @@ def test_confirm_held_treats_eof_as_no(monkeypatch):
 def _pipeline(monkeypatch, land=None, prov=None):
     calls = []
 
-    def fake_land(repo, session=None, confirm=None):
+    def fake_land(repo, session=None, confirm=None, extra_sensitive=()):
         calls.append(("land", repo, session))
         if land:
             raise land

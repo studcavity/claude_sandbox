@@ -910,7 +910,7 @@ def test_saying_no_to_an_edited_workflow_closes_the_pr_for_good(ci, monkeypatch,
 def test_a_pr_that_could_not_be_closed_is_warned_about_again_at_exit(monkeypatch, make_args):
     be = bg.GitHubBackend(make_args(repo="o/r"))
     monkeypatch.setattr(github_land, "recheck",
-                        lambda *a: [(BR, [".github/x.yml"], "close-failed")])
+                        lambda *a, **k: [(BR, [".github/x.yml"], "close-failed")])
     be.recheck_sensitive()
     assert "CLOSE ITS PR BY HAND" in be.host_warnings[0]
 

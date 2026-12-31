@@ -559,3 +559,20 @@ def test_only_a_writable_github_session_can_push(make_args, local):
     from claude_sandbox.backends import github as bg
     assert bg.GitHubBackend(make_args(repo="o/r")).can_push is True
     assert bg.GitHubBackend(make_args(repo="o/r", read_only=True)).can_push is False
+
+
+def test_report_flags_setup_scripts_from_the_saved_deps_file(local, tmp_path,
+                                                             capsys):
+    from claude_sandbox.repo_config import Store
+    be, box = local
+    store = Store(be.primary, root=str(tmp_path / "store"))
+    os.makedirs(store.dir)
+    with open(os.path.join(store.dir, "claude_sandbox_deps.yaml"), "w") as f:
+        f.write("setup:\n  - {name: s, path: tools/setup.sh}\n")
+    be.args.store = store
+    wd = pathlib.Path(be.populate(box, S))
+    (wd / "tools").mkdir()
+    commit(wd, "tools/setup.sh", f"sbx/{S}/work")
+    be.export(box, S)
+    be.land(S)
+    assert "tools/setup.sh" in capsys.readouterr().err

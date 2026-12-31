@@ -377,9 +377,10 @@ def setup_script_paths(repo, default):
 MAX_PARALLEL_READS = 4   # polite to GitHub's secondary rate limits
 
 
-def land(repo, session=None, confirm=None):
+def land(repo, session=None, confirm=None, extra_sensitive=()):
     """Open PRs for a session's branches (all sessions' if session is None)
-    -> [Landed]. Each PR targets the default branch.
+    -> [Landed]. Each PR targets the default branch. `extra_sensitive`: paths
+    to hold besides those the repo itself names.
 
     The reads are independent, so they run concurrently: first the default
     branch and the branch list, then the deps file and, per branch, its
@@ -395,13 +396,14 @@ def land(repo, session=None, confirm=None):
         reads = [(pool.submit(gh_api, "GET", _compare_path(repo, default, b)),
                   pool.submit(gh_api, "GET", _open_pr_path(repo, b)))
                  for b in branches]
-        extra_sensitive = extra_f.result() if extra_f else []
+        extra_sensitive = [*extra_sensitive,
+                           *(extra_f.result() if extra_f else [])]
         return [land_branch(repo, b, default, extra_sensitive, confirm,
                             compare=cmp_f.result, open_prs=open_f.result)
                 for b, (cmp_f, open_f) in zip(branches, reads)]
 
 
-def recheck(repo, baseline, confirm=None):
+def recheck(repo, baseline, confirm=None, extra_sensitive=()):
     """After the session pushed again with its PRs open: every branch with a
     privileged file added or edited since the user last saw it is asked about
     again, and its PR closed unless they say yes.
@@ -417,7 +419,7 @@ def recheck(repo, baseline, confirm=None):
     if not baseline:
         return []
     default = gh_api("GET", f"/repos/{repo}")["default_branch"]
-    extra = setup_script_paths(repo, default)
+    extra = [*extra_sensitive, *setup_script_paths(repo, default)]
     out = []
     for branch, seen in sorted(baseline.items()):
         cum = gh_api("GET", _compare_path(repo, default, branch))

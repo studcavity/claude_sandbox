@@ -26,7 +26,7 @@ from claude_sandbox.github import hardening
 from claude_sandbox.github import land as github_land
 from claude_sandbox.github import protect
 from claude_sandbox import paths
-from claude_sandbox.backends.base import Backend
+from claude_sandbox.backends.base import Backend, saved_setup_paths
 from claude_sandbox.container.incus import HOME
 from claude_sandbox.github.gh import (GitHubError, gh_api, github_login, repo_owner,
                             token_scopes, workflow_push_warning)
@@ -229,7 +229,8 @@ def land_and_report(args, session=None, open_prs=True, interactive=True,
         try:
             landed = github_land.land(
                 args.repo, session,
-                confirm_held if interactive and sys.stdin.isatty() else None)
+                confirm_held if interactive and sys.stdin.isatty() else None,
+                extra_sensitive=saved_setup_paths(args))
             report_landing(landed, session)
         except Exception as e:
             ok = False
@@ -586,7 +587,8 @@ class GitHubBackend(Backend):
         PRs."""
         confirm = confirm_changed if sys.stdin.isatty() else None
         for branch, changed, outcome in github_land.recheck(
-                self.args.repo, self.land_baseline, confirm):
+                self.args.repo, self.land_baseline, confirm,
+                extra_sensitive=saved_setup_paths(self.args)):
             what = (f"{github_land.clean_text(branch, 120)} changed "
                     f"{github_land.clean_text(', '.join(changed), 300)}; ")
             if outcome == "kept":
