@@ -83,8 +83,8 @@ step: the real launch lifecycle in an Ubuntu container with only GitHub faked.
 Locally, `./scripts/smoke.sh [owner/repo]` runs them, and a sandbox launched with
 `--nesting` can too. They are opt-in (marker `incus`, `CS_INTEGRATION=1`).
 `tests/integration/test_gh.py` drives the real `gh` against a local HTTPS
-server (runs wherever `gh` and `openssl` exist); its read-only live-GitHub
-group needs `CS_GH_LIVE=1`. Enable the pre-push warning with
+server (runs wherever `gh` and `openssl` exist, so in the `test` job); its
+read-only live-GitHub group needs `CS_GH_LIVE=1` (CI's `test` job sets it, needing `gh` on the runner). Enable the pre-push warning with
 `git config core.hooksPath .githooks`. The launcher also runs
 `Container.self_check()` right after boot so a broken exec/stdin path fails
 at once.
