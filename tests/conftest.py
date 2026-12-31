@@ -23,6 +23,16 @@ def private_state_dir(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def private_cache_and_config_dirs(monkeypatch, tmp_path):
+    """The update cache, the session lock and saved settings go under the test's
+    own directory, never the real ~/.cache or ~/.config."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
+    from claude_sandbox import update as update
+    monkeypatch.setattr(update, "_held", [])     # and no lock outlives its test
+
+
+@pytest.fixture(autouse=True)
 def no_real_provenance(monkeypatch, request):
     """Tests never post provenance statuses to a real GitHub (its own tests
     pass fakes instead)."""

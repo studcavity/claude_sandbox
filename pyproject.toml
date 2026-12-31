@@ -28,6 +28,12 @@ dependencies = { file = ["requirements.txt"] }
 # is never compared against a release (see update.py: a checkout doesn't update).
 fallback_version = "0.0.0"
 
+[tool.setuptools]
+# package-data below is the whole list of what ships. Without this, setuptools-scm
+# adds every git-tracked file inside the package (a stray README, a notes file)
+# in the release build, which has .git, though not in a build without it.
+include-package-data = false
+
 [tool.setuptools.packages.find]
 include = ["claude_sandbox*"]
 exclude = ["claude_sandbox.data.skills*"]  # data, not packages
@@ -41,7 +47,11 @@ claude_sandbox = [
     "data/templates/*.md",
     "data/rulesets/*.json",
     "data/session_docs/*/*.md",
-    "data/skills/**/*",
+    # Only what the launcher ships to a session (skills.find_skills: directories
+    # holding a SKILL.md) plus licences, not the rest of each upstream repo.
+    "data/skills/ponytail/**/*",
+    "data/skills/open-knowledge-format/skills/**/*",
+    "data/skills/open-knowledge-format/LICENSE*",
 ]
 
 [tool.pytest.ini_options]

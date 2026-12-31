@@ -204,7 +204,7 @@ class Net:
 
 
 def test_a_fresh_cache_is_used_without_the_network(tmp_path):
-    path, clock, net = str(tmp_path / "c.json"), Clock(), Net([rel("1.0.0")])
+    path, clock, net = str(tmp_path / "c.json"), Clock(), Net([raw("1.0.0")])
     first, err = up.known_releases(clock, net, path)
     clock.t += up.CACHE_TTL - 1
     second, err2 = up.known_releases(clock, net, path)
@@ -214,7 +214,7 @@ def test_a_fresh_cache_is_used_without_the_network(tmp_path):
 
 
 def test_an_old_cache_is_refreshed_and_force_always_refreshes(tmp_path):
-    path, clock, net = str(tmp_path / "c.json"), Clock(), Net([rel("1.0.0")])
+    path, clock, net = str(tmp_path / "c.json"), Clock(), Net([raw("1.0.0")])
     up.known_releases(clock, net, path)
     clock.t += up.CACHE_TTL + 1
     up.known_releases(clock, net, path)
@@ -224,11 +224,11 @@ def test_an_old_cache_is_refreshed_and_force_always_refreshes(tmp_path):
 
 def test_a_failed_fetch_keeps_the_stale_list_and_backs_off(tmp_path):
     path, clock = str(tmp_path / "c.json"), Clock()
-    up.known_releases(clock, Net([rel("1.0.0")]), path)
+    up.known_releases(clock, Net([raw("1.0.0")]), path)
     clock.t += up.CACHE_TTL + 1
     down = Net(exc=up.UpdateError("offline"))
     got, err = up.known_releases(clock, down, path)
-    assert [r.tag for r in got] == ["v1.0.0"] and err == "offline"
+    assert [r.tag for r in got] == ["v1.0.0"] and err == "offline"   # the stale list survives
     clock.t += up.RETRY_AFTER - 1                      # still backing off: no new request
     got2, err2 = up.known_releases(clock, down, path)
     assert down.calls == 1 and err2 is None and [r.tag for r in got2] == ["v1.0.0"]
@@ -238,19 +238,32 @@ def test_a_failed_fetch_keeps_the_stale_list_and_backs_off(tmp_path):
 
 
 @pytest.mark.parametrize("text", ["", "{", "[]", '{"checked_at": "x"}',
-                                  '{"checked_at": 1, "ok": true, "releases": [{"version": "zzz"}]}'])
+                                  '{"checked_at": 1, "ok": true, "releases": "nope"}',
+                                  '{"checked_at": 1, "ok": true, "releases": []}'])   # long expired
 def test_a_damaged_cache_is_just_a_miss(tmp_path, text):
     path = tmp_path / "c.json"
     path.write_text(text)
-    net = Net([rel("1.0.0")])
+    net = Net([raw("1.0.0")])
     got, err = up.known_releases(Clock(), net, str(path))
     assert net.calls == 1 and [r.tag for r in got] == ["v1.0.0"]
+
+
+def test_a_fresh_cache_with_junk_in_it_is_checked_like_a_fresh_answer(tmp_path):
+    """The raw list is cached, so a tampered or stale-format entry goes through
+    parse_releases (wrong host, no digest, ...) and is simply not a release."""
+    path = tmp_path / "c.json"
+    bad = raw("1.2.3", assets=[asset("1.2.3", browser_download_url="https://evil.test/x.whl")])
+    path.write_text(json.dumps({"checked_at": 1_000_000.0, "ok": True,
+                                "releases": [bad, 5, None, raw("1.0.0")]}))
+    net = Net()
+    got, err = up.known_releases(Clock(), net, str(path))
+    assert [r.tag for r in got] == ["v1.0.0"] and net.calls == 0 and err is None
 
 
 def test_an_unwritable_cache_does_not_break_the_check(tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    got, err = up.known_releases(Clock(), Net([rel("1.0.0")]), str(blocker / "c.json"))
+    got, err = up.known_releases(Clock(), Net([raw("1.0.0")]), str(blocker / "c.json"))
     assert err is None and len(got) == 1
 
 
@@ -269,13 +282,14 @@ def test_fetch_releases_reads_the_api_with_a_generic_agent():
         seen.update(url=req.full_url, headers=dict(req.header_items()), timeout=timeout)
         return Resp(json.dumps([raw("1.0.0"), raw("1.1.0", True)]).encode())
     got = up.fetch_releases(urlopen)
-    assert [r.tag for r in got] == ["v1.0.0", "v1.1.0"]
+    assert [r["tag_name"] for r in got] == ["v1.0.0", "v1.1.0"]      # as GitHub sent it
     assert seen["url"] == up.API_URL and seen["timeout"] == up.FETCH_TIMEOUT
     assert seen["headers"]["User-agent"] == "csbx-update-check"      # nothing about the user
     assert "Authorization" not in seen["headers"]
 
 
 @pytest.mark.parametrize("body,exc", [(b"not json", None), (b"x" * (up.MAX_API_BYTES + 1), None),
+                                      (b'{"message": "API rate limit exceeded"}', None),
                                       (None, OSError("down")), (None, TimeoutError())])
 def test_fetch_failures_become_update_errors(body, exc):
     def urlopen(req, timeout):
@@ -304,7 +318,9 @@ def test_a_download_that_matches_the_digest_is_kept_under_its_real_name(tmp_path
     path = up.download_wheel(wheel_release(data), str(tmp_path), opener(data))
     assert path == str(tmp_path / "claude_sandbox-2.0.0-py3-none-any.whl")
     assert open(path, "rb").read() == data
-    assert os.listdir(tmp_path) == ["claude_sandbox-2.0.0-py3-none-any.whl"]   # old wheel and temp gone
+    # the old wheel is what uv's receipt points at until the install has worked
+    assert sorted(os.listdir(tmp_path)) == ["claude_sandbox-1.0.0-py3-none-any.whl",
+                                            "claude_sandbox-2.0.0-py3-none-any.whl"]
 
 
 @pytest.mark.parametrize("served", [
@@ -355,14 +371,20 @@ class Run:
         return subprocess.CompletedProcess(argv, self.rc)
 
 
-def test_install_downloads_then_runs_uv_on_the_verified_file(monkeypatch, tmp_path):
+@pytest.fixture
+def lockfile(tmp_path):
+    return str(tmp_path / "locks" / "session.lock")
+
+
+def test_install_downloads_then_runs_uv_on_the_verified_file(monkeypatch, tmp_path, lockfile):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     run, got = Run(), []
 
     def download(release, dest):
         got.append(dest)
         return "/cache/x.whl"
-    up.install(wheel_release(b"x"), run=run, which=lambda n: "/u/uv", download=download)
+    up.install(wheel_release(b"x"), run=run, which=lambda n: "/u/uv", download=download,
+               path=lockfile)
     assert got == [str(tmp_path / "claude_sandbox" / "wheels")]
     assert run.calls == [(["/u/uv", "tool", "install", "--force", "--reinstall", "/cache/x.whl"],
                           up.INSTALL_TIMEOUT)]
@@ -373,12 +395,103 @@ def test_install_downloads_then_runs_uv_on_the_verified_file(monkeypatch, tmp_pa
     (dict(exc=subprocess.TimeoutExpired("uv", 1)), "/u/uv", "uv failed"),
     (dict(), None, "uv"),
 ])
-def test_install_failures_are_update_errors_and_never_download_without_uv(kw, which, needle):
+def test_install_failures_are_update_errors_and_never_download_without_uv(kw, which, needle, lockfile):
     downloads = []
     with pytest.raises(up.UpdateError, match=needle):
         up.install(wheel_release(b"x"), run=Run(**kw), which=lambda n: which,
-                   download=lambda r, d: downloads.append(1) or "/x.whl")
+                   download=lambda r, d: downloads.append(1) or "/x.whl", path=lockfile)
     assert downloads == ([] if which is None else [1])
+
+
+def test_old_wheels_are_deleted_only_after_uv_has_installed_the_new_one(tmp_path, lockfile):
+    """uv's receipt points at the old wheel: deleting it before a failed install
+    would leave the working tool with a receipt for a file that is gone."""
+    old, new = tmp_path / "claude_sandbox-1.0.0-py3-none-any.whl", tmp_path / "claude_sandbox-2.0.0-py3-none-any.whl"
+    old.write_bytes(b"old")
+    new.write_bytes(b"new")
+    with pytest.raises(up.UpdateError):
+        up.install(wheel_release(b"x"), run=Run(rc=1), which=lambda n: "/u/uv",
+                   download=lambda r, d: str(new), path=lockfile)
+    assert old.exists() and new.exists()                  # failed: nothing removed
+    up.install(wheel_release(b"x"), run=Run(), which=lambda n: "/u/uv",
+               download=lambda r, d: str(new), path=lockfile)
+    assert not old.exists() and new.exists()              # worked: only the stale one goes
+
+
+def test_pruning_a_missing_directory_is_harmless():
+    up.prune_wheels("/nonexistent/dir/x.whl")
+
+
+# -- not while other csbx sessions run ------------------------------------------ #
+def test_install_is_refused_while_another_session_holds_the_lock(lockfile):
+    up.hold_session_lock(lockfile)                        # a running csbx
+    downloads, runs = [], Run()
+    with pytest.raises(up.UpdateError, match="other csbx sessions are running"):
+        up.install(wheel_release(b"x"), run=runs, which=lambda n: "/u/uv",
+                   download=lambda r, d: downloads.append(1) or "/x.whl", path=lockfile)
+    assert downloads == [] and runs.calls == []           # nothing downloaded, nothing replaced
+
+
+def test_install_goes_ahead_once_the_sessions_have_ended(lockfile):
+    up.hold_session_lock(lockfile)
+    up._held.pop().close()                                # the session exits
+    runs = Run()
+    up.install(wheel_release(b"x"), run=runs, which=lambda n: "/u/uv",
+               download=lambda r, d: "/x.whl", path=lockfile)
+    assert len(runs.calls) == 1
+
+
+def test_a_session_cannot_start_in_the_middle_of_an_install(lockfile):
+    """The install holds the lock exclusively while uv runs: a launch that
+    started then would import from a half-replaced environment."""
+    import fcntl
+    seen = []
+
+    class Probe(Run):
+        def __call__(self, argv, timeout):
+            other = open(lockfile, "a")
+            try:
+                fcntl.flock(other, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                seen.append("acquired")
+            except BlockingIOError:
+                seen.append("blocked")
+            finally:
+                other.close()
+            return super().__call__(argv, timeout)
+    up.install(wheel_release(b"x"), run=Probe(), which=lambda n: "/u/uv",
+               download=lambda r, d: "/x.whl", path=lockfile)
+    assert seen == ["blocked"]
+    up.hold_session_lock(lockfile)                        # and afterwards the lock is free again
+    assert len(up._held) == 1
+
+
+def test_an_unlockable_file_does_not_stop_a_launch(tmp_path):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    up.hold_session_lock(str(blocker / "session.lock"))   # directory can't be made
+    assert up._held == []
+
+
+def test_the_launch_holds_the_lock_only_after_the_update_check(monkeypatch):
+    """The update needs the lock free, and this process must not count as a
+    running session before it has had its chance to update."""
+    from claude_sandbox import cli, options
+    order = []
+    monkeypatch.setattr(up, "check_for_updates", lambda *a, **k: order.append("check"))
+    monkeypatch.setattr(up, "hold_session_lock", lambda *a, **k: order.append("hold"))
+    monkeypatch.setattr(cli.backends_github, "land_all", lambda args: order.append("work") or 0)
+    args = options.build_parser().parse_args(["o/r", "--land-all"])
+    assert cli._launch(args) == 0
+    assert order == ["check", "hold", "work"]
+
+
+def test_the_background_image_refresher_holds_the_lock_too(monkeypatch):
+    from claude_sandbox import cli, options
+    order = []
+    monkeypatch.setattr(up, "hold_session_lock", lambda *a, **k: order.append("hold"))
+    monkeypatch.setattr(cli, "refresh_images", lambda args: order.append("refresh") or 0)
+    assert cli._launch(options.build_parser().parse_args(["--refresh-images"])) == 0
+    assert order == ["hold", "refresh"]
 
 
 # -- boot-time check ---------------------------------------------------------- #

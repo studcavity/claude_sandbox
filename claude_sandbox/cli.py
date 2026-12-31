@@ -191,11 +191,16 @@ def _skills_ready():
 
 def _launch(args):
     if args.refresh_images:
+        update.hold_session_lock()
         return refresh_images(args)
     if not args.no_update_check:
         with timing.stage("update check (GitHub Releases)"):
             update.check_for_updates(
                 sys.argv, interactive=sys.stdin.isatty(), ask=input)
+    # After the update check, which needs the lock free (this process is not
+    # running yet as far as an update is concerned). From here on no other
+    # launch may replace the code this one imports from.
+    update.hold_session_lock()
 
     if args.land_all:
         return backends_github.land_all(args)
