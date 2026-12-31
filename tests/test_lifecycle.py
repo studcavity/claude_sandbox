@@ -975,3 +975,16 @@ def test_saved_deps_file_replaces_the_repos(monkeypatch, make_args, tmp_path):
                         lambda p: pytest.fail("the repo's file was read"))
     deps = box.load_deps()
     assert "jq" in deps["apt"] and "host user's own copy" in box.deps_note
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_flags_are_saved_only_when_the_session_is_reached(world, monkeypatch,
+                                                          fails):
+    """The whole real launch: a flag typed on a launch that dies is not saved."""
+    from claude_sandbox.repo_config import Store
+    if fails:
+        def boom(self, *a):
+            raise RuntimeError("setup failed")
+        monkeypatch.setattr(sandbox.Sandbox, "run_setup", boom)
+    assert cs.main(argv(world, "--no-pr")) == (1 if fails else 0)
+    assert Store("o/r").flags().get("no_pr") is (None if fails else True)

@@ -57,6 +57,7 @@ import argparse
 import os
 import re
 from claude_sandbox import provenance
+from claude_sandbox import repo_config
 from claude_sandbox import sessions
 from claude_sandbox.container import deps
 from claude_sandbox.container import host
@@ -325,6 +326,11 @@ def build_parser():
                    help="delete everything saved for this repo (flags, "
                         "remembered answers, local deps/host files), then "
                         "launch as if it had never been run")
+    p.add_argument("--unsave", action="append", default=[], metavar="FLAG",
+                   type=lambda s: s.lstrip("-").replace("-", "_"),
+                   choices=repo_config.SAVED_FLAGS,
+                   help="forget the saved value of one flag for this repo, "
+                        "e.g. --unsave tmux or --unsave mount (repeatable)")
     p.add_argument("--claude-md", metavar="PATH",
                    help="template for ~/.claude/CLAUDE.md in the sandbox "
                         "(default: claude_sandbox/data/sandbox_CLAUDE.md, or "
@@ -349,9 +355,9 @@ def normalize_args(args):
     """
     if args.repository and args.repo:
         raise ValueError("give the repository once: either REPOSITORY or --repo")
-    if args.forget_config and args.no_saved_config:
-        raise ValueError("--forget-config can't be combined with "
-                         "--no-saved-config")
+    if args.no_saved_config and (args.forget_config or args.unsave):
+        raise ValueError("--no-saved-config can't be combined with "
+                         "--forget-config or --unsave")
     if args.base and not args.local:
         raise ValueError("--base only applies with --local")
     if args.recover and not args.local:
