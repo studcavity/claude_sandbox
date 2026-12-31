@@ -55,9 +55,9 @@ can push with its deploy key and nothing else.[^land]
 - **Landing happens after teardown**, unless CI is being watched (the default
   on GitHub with a terminal; see [the final check](../reference/final-check.md)).
   Then the PRs open earlier, with the session's key still alive, so they are
-  re-checked for privileged paths after every resumed push and closed if a
-  workflow change appeared, and the exit landing runs again to catch anything
-  pushed since. The session's key is revoked and its
+  re-checked after every resumed push (you are asked again about privileged
+  files changed since, and the PR is closed unless you say yes), and the exit
+  landing runs again to catch anything pushed since. The session's key is revoked and its
   container destroyed *before* the launcher checks branches and opens PRs. Each
   PR is pinned to the commit that was checked; if the branch moved anyway
   (another live session's key can push to any branch), the PR is closed and

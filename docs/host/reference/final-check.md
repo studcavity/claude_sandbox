@@ -51,10 +51,13 @@ characters each, at most four jobs per branch).
 - **Ctrl-C** skips the watch and tears down; so does having no terminal.
   `--no-watch-ci` turns it off. A branch that was held opens no PR and isn't
   watched. At most three watches per session.
-- **Privileged paths.** After each resumed push the launcher re-checks every
-  open PR for `.github/`, hooks, deps and setup files it didn't touch before, and
-  closes the PR that now does. The run that push triggered has already started,
-  so a session told to fix CI is also told not to edit workflows.
+- **Privileged files.** A yes to a branch that touches `.github/`, hooks, deps
+  or setup files covers those files as they were then. After each resumed push,
+  and again at exit, the launcher asks `Keep its PR open? [y/N]` for any branch
+  that added, edited, renamed or deleted one since, and closes the PR unless you
+  say yes (without a terminal it closes it). The CI run that push triggered has
+  already started, so a session told to fix CI is also told not to edit
+  workflows.
 
 # prek
 

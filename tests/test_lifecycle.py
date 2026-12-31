@@ -840,10 +840,11 @@ def test_no_terminal_means_no_watch(ci, monkeypatch):
     assert [k for k, _ in ci.events] == ["claude", "delete"]
 
 
-def test_a_push_that_adds_a_workflow_closes_the_pr_after_the_resume(ci):
+def test_a_push_that_adds_a_workflow_closes_the_pr_after_the_resume(ci, monkeypatch):
     """The resumed session pushes a workflow change: the launcher's re-check
     closes the open PR before it is watched again, and it is never reopened."""
     ci.results = [[run_("completed", "failure")]]
+    monkeypatch.setattr(bg, "confirm_changed", lambda branch, detail: False)
     ci.compare_files = lambda n: ([{"filename": "a.py"}] if n <= 1 else
                                   [{"filename": "a.py"},
                                    {"filename": ".github/workflows/ci.yml"}])
@@ -858,27 +859,68 @@ def test_a_push_that_adds_a_workflow_closes_the_pr_after_the_resume(ci):
     assert methods.count(("POST", "/repos/o/r/pulls")) == 1
 
 
-def test_an_approved_privileged_branch_is_not_held_again_at_exit(ci, monkeypatch, capsys):
+def _workflow_versions(ci):
+    """The branch's workflow file, edited by every resume of the session."""
+    return lambda n: [{"filename": ".github/workflows/tests.yml",
+                       "status": "modified",
+                       "sha": str(sum(k == "claude" for k, _ in ci.events))}]
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_an_approved_privileged_branch_is_asked_again_only_if_edited(
+        ci, monkeypatch, capsys, edited):
     """The PR was opened early after a yes; landing again (after a CI resume and
-    at exit) must find it, keep watching it and post its provenance."""
+    at exit) must find it, keep watching it and post its provenance, and ask
+    again exactly when the resumed session edited the approved workflow."""
     from claude_sandbox import provenance
     ci.results = [[run_("completed", "failure")], [run_("completed", "failure")],
                   [run_("completed", "success")]]
-    ci.compare_files = lambda n: [{"filename": ".github/workflows/tests.yml"}]
-    asked, posted = [], []
+    ci.compare_files = (_workflow_versions(ci) if edited else
+                        lambda n: [{"filename": ".github/workflows/tests.yml",
+                                    "status": "modified", "sha": "1"}])
+    asked, again, posted = [], [], []
     monkeypatch.setattr(bg, "confirm_held",
                         lambda branch, detail: asked.append(branch) or True)
+    monkeypatch.setattr(bg, "confirm_changed",
+                        lambda branch, detail: again.append(branch) or True)
     monkeypatch.setattr(provenance, "post_session",
                         lambda repo, landed, **k: posted.extend(landed) or [])
     assert cs.main(argv(ci.world)) == 0
     assert asked == [BR]
+    assert again == ([BR] if edited else [])
     assert [(r.branch, r.outcome) for r in posted] == [(BR, "exists")]
     assert "HELD" not in capsys.readouterr().err
+
+
+def test_saying_no_to_an_edited_workflow_closes_the_pr_for_good(ci, monkeypatch,
+                                                                capsys):
+    ci.results = [[run_("completed", "failure")]]
+    ci.compare_files = _workflow_versions(ci)
+    again = []
+    monkeypatch.setattr(bg, "confirm_held", lambda branch, detail: True)
+    monkeypatch.setattr(bg, "confirm_changed",
+                        lambda branch, detail: again.append(branch) and False)
+    assert cs.main(argv(ci.world)) == 0
+    methods = [(m, p) for m, p, _ in ci.world.gh.calls]
+    assert again == [BR] and methods.count(("PATCH", "/repos/o/r/pulls/7")) == 1
+    assert methods.count(("POST", "/repos/o/r/pulls")) == 1
+    assert "HELD" in capsys.readouterr().err
 
 
 def test_a_pr_that_could_not_be_closed_is_warned_about_again_at_exit(monkeypatch, make_args):
     be = bg.GitHubBackend(make_args(repo="o/r"))
     monkeypatch.setattr(github_land, "recheck",
-                        lambda repo, base: [(BR, [".github/x.yml"], False)])
+                        lambda *a: [(BR, [".github/x.yml"], "close-failed")])
     be.recheck_sensitive()
     assert "CLOSE ITS PR BY HAND" in be.host_warnings[0]
+
+
+@pytest.mark.parametrize("answer, kept", [
+    ("y", True), ("", False), (EOFError, False), (KeyboardInterrupt, False)])
+def test_asking_again_defaults_to_no(monkeypatch, answer, kept):
+    def fake_input(prompt):
+        if isinstance(answer, type):
+            raise answer
+        return answer
+    monkeypatch.setattr("builtins.input", fake_input)
+    assert bg.confirm_changed(BR, ".github/x.yml") is kept

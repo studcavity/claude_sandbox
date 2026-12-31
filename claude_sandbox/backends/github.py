@@ -161,6 +161,19 @@ def confirm_held(branch, detail):
         return False
 
 
+def confirm_changed(branch, detail):
+    """Ask again about an open PR whose privileged files the session has since
+    added to or edited. Default no; no answer (EOF, Ctrl-C) is no."""
+    print(f"\n⚠ {github_land.clean_text(branch, 120)}: the session changed "
+          f"{github_land.clean_text(detail, 300)}\nsince you last saw it. These "
+          "run with extra privilege once merged or on CI (CI for that push has "
+          "already started); review the PR's diff first.", file=sys.stderr)
+    try:
+        return input("Keep its PR open? [y/N] ").strip().lower() in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
 def report_landing(results, session=None):
     """Print the exit summary of PRs the launcher opened (to stderr)."""
     print("\n" + github_land.format_landing(
@@ -239,7 +252,7 @@ class GitHubBackend(Backend):
         super().__init__(args)
         self.key_id = None
         self.landed_early = False   # see land_early
-        self.land_baseline: dict = {}   # {branch: privileged paths it was landed with}
+        self.land_baseline: dict = {}   # {branch: Landed.hits the user has seen}
 
     @functools.cached_property
     def login(self):
@@ -530,18 +543,22 @@ class GitHubBackend(Backend):
         return landed
 
     def recheck_sensitive(self):
-        """Close the PR of any branch that, since it was landed, newly touches
-        privileged paths (a resumed session pushed more). Raises if it
-        couldn't check: the caller must not go on trusting the PRs."""
-        for branch, hit, closed in github_land.recheck(
-                self.args.repo, self.land_baseline):
-            self.land_baseline.pop(branch, None)
-            msg = (f"{github_land.clean_text(branch, 120)} now touches "
-                   f"{github_land.clean_text(', '.join(hit), 300)}; "
-                   + ("its PR was closed. Review the branch by hand."
-                      if closed else "CLOSE ITS PR BY HAND."))
+        """Ask again about any branch whose privileged files changed since it
+        was landed (a resumed session pushed more), closing its PR on a no.
+        Raises if it couldn't check: the caller must not go on trusting the
+        PRs."""
+        confirm = confirm_changed if sys.stdin.isatty() else None
+        for branch, changed, outcome in github_land.recheck(
+                self.args.repo, self.land_baseline, confirm):
+            what = (f"{github_land.clean_text(branch, 120)} changed "
+                    f"{github_land.clean_text(', '.join(changed), 300)}; ")
+            if outcome == "kept":
+                log(what + "you kept its PR open")
+                continue
+            msg = what + ("its PR was closed. Review the branch by hand."
+                          if outcome == "closed" else "CLOSE ITS PR BY HAND.")
             log(f"WARNING: {msg}")
-            if not closed:   # the exit summary would otherwise just say "open"
+            if outcome == "close-failed":   # else the summary just says "open"
                 self.host_warnings.append(msg)
 
     def land(self, session_id):
@@ -556,8 +573,10 @@ class GitHubBackend(Backend):
                 try:
                     self.recheck_sensitive()
                 except Exception as e:
-                    log(f"WARNING: couldn't re-check the open PRs for "
-                        f"privileged paths ({e}): review them by hand")
+                    msg = ("couldn't re-check the open PRs for privileged "
+                           f"paths ({e}): review them by hand")
+                    log(f"WARNING: {msg}")
+                    self.host_warnings.append(msg)
             land_and_report(a, session_id, open_prs=not a.no_pr,
                             interactive=not self.landed_early)
         return True   # the work is on GitHub; nothing is kept locally

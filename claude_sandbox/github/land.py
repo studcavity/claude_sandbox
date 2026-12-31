@@ -34,8 +34,8 @@ from claude_sandbox.sessions import BRANCH_ROOT, branch_prefix
 
 # One row of the exit summary. base is the PR's target: always the default
 # branch (a PR into another base would get no CI, which is filtered to the
-# default branch); commits counts what the PR adds over it; hits are the
-# privileged paths the branch touched when it was landed (see `recheck`).
+# default branch); commits counts what the PR adds over it; hits is the
+# privileged_state the branch had when it was landed (see `recheck`).
 Landed = collections.namedtuple("Landed", "branch base outcome detail commits hits",
                                 defaults=((),))
 
@@ -55,6 +55,26 @@ def sensitive_paths(files, extra=()):
                 or low.rsplit("/", 1)[-1] == "codeowners"):
             hits.append(f)
     return sorted(hits)
+
+
+def privileged_state(cmp_, extra=()):
+    """{(path, version)} of the privileged files a `default...branch` compare
+    shows. The version changes with the content, so a yes given to one version
+    of a file doesn't cover the next; "" means it can't be told. A file renamed
+    away from a privileged path counts too (that removes a workflow)."""
+    files = cmp_.get("files") or []
+    if len(files) >= 300:  # the API truncates; assume the worst: any new commit
+        return {(TRUNCATED, checked_tip(cmp_) or "")}
+    state: set = set()
+    for f in files:
+        names = [n for n in (f["filename"], f.get("previous_filename")) if n]
+        version = f"{f.get('status')}:{f['sha']}" if f.get("sha") else ""
+        state.update((path, version) for path in sensitive_paths(names, extra))
+    return state
+
+
+def _listed(paths):
+    return ", ".join(paths[:5]) + (" ..." if len(paths) > 5 else "")
 
 
 def clean_text(text, limit):
@@ -234,24 +254,20 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
         "GET", _compare_path(repo, default, branch))))()
     if not cum.get("ahead_by"):
         return Landed(branch, default, "empty", "", 0)
-    files = [f["filename"] for f in cum.get("files") or []]
+    hits = tuple(sorted(privileged_state(cum, extra_sensitive)))
+    paths = sorted({path for path, _ in hits})
     hold = None
-    hits: list = []
-    if len(files) >= 300:  # the API truncates; assume the worst
+    if paths == [TRUNCATED]:
         hold = "300+ files changed (list truncated)"
-        hits = [TRUNCATED]
-    else:
-        hits = sensitive_paths(files, extra_sensitive)
-        if hits:
-            hold = ", ".join(hits[:5]) + (" ..." if len(hits) > 5 else "")
+    elif paths:
+        hold = _listed(paths)
     # Before the hold: a PR that is already open (approved at the early
     # landing, or opened by hand) has nothing left to hold, and reporting it
     # held would also skip its provenance status.
     open_ = (open_prs or (lambda: gh_api("GET", _open_pr_path(repo, branch))))()
     if open_:
         return Landed(branch, open_[0].get("base", {}).get("ref", default),
-                      "exists", open_[0]["html_url"], cum["ahead_by"],
-                      tuple(hits))
+                      "exists", open_[0]["html_url"], cum["ahead_by"], hits)
     if hold and not (confirm and confirm(branch, hold)):
         return Landed(branch, default, "held", hold, cum["ahead_by"])
     tip = checked_tip(cum)
@@ -280,7 +296,7 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
         return Landed(branch, default, "held", moved, cum["ahead_by"])
     label_pr(repo, pr, session)
     return Landed(branch, default, "opened", pr["html_url"], cum["ahead_by"],
-                  tuple(hits))
+                  hits)
 
 
 def checked_tip(cmp_):
@@ -353,38 +369,47 @@ def land(repo, session=None, confirm=None):
                 for b, (cmp_f, open_f) in zip(branches, reads)]
 
 
-def recheck(repo, baseline, api=None):
-    """After the session pushed again with its PRs open: close the PR of every
-    branch that now touches privileged paths it didn't when it was landed.
-    `baseline`: {branch: paths it was landed with (Landed.hits)} ->
-    [(branch, new paths, whether the PR was closed)].
+def recheck(repo, baseline, confirm=None):
+    """After the session pushed again with its PRs open: every branch with a
+    privileged file added or edited since the user last saw it is asked about
+    again, and its PR closed unless they say yes.
 
-    A PR's CI runs the branch's workflows with the repo's secrets, so a push
-    that adds a `.github/` change must not stay under an open PR. Errors
-    propagate: the caller treats a check it couldn't make as a failure."""
-    api = api or gh_api
+    `baseline`: {branch: Landed.hits}, updated in place (a yes records the new
+    versions, a close drops the branch). `confirm(branch, detail) -> bool`;
+    None (no terminal) closes. -> [(branch, changed paths, "kept", "closed" or
+    "close-failed")].
+
+    A PR's CI runs the branch's workflows with the repo's secrets, so such a
+    push must not stay under an open PR unseen. Errors propagate: the caller
+    treats a check it couldn't make as a failure."""
     if not baseline:
         return []
-    default = api("GET", f"/repos/{repo}")["default_branch"]
+    default = gh_api("GET", f"/repos/{repo}")["default_branch"]
     extra = setup_script_paths(repo, default)
     out = []
     for branch, seen in sorted(baseline.items()):
-        cum = api("GET", _compare_path(repo, default, branch))
-        files = [f["filename"] for f in cum.get("files") or []]
-        now = ({TRUNCATED} if len(files) >= 300
-               else set(sensitive_paths(files, extra)))
-        new = sorted(now - set(seen))
-        if new:
-            out.append((branch, new, _close_open_prs(api, repo, branch)))
+        now = privileged_state(
+            gh_api("GET", _compare_path(repo, default, branch)), extra)
+        changed = sorted({path for path, version in now
+                          if not version or (path, version) not in seen})
+        if not changed or not gh_api("GET", _open_pr_path(repo, branch)):
+            continue            # nothing new, or no PR left to ask about
+        if confirm and confirm(branch, _listed(changed)):
+            baseline[branch] = tuple(sorted(now))
+            out.append((branch, changed, "kept"))
+        else:
+            del baseline[branch]
+            closed = _close_open_prs(repo, branch)
+            out.append((branch, changed, "closed" if closed else "close-failed"))
     return out
 
 
-def _close_open_prs(api, repo, branch):
+def _close_open_prs(repo, branch):
     """Close the branch's open PRs -> whether that worked."""
     try:
-        for pr in api("GET", _open_pr_path(repo, branch)) or []:
-            api("PATCH", f"/repos/{repo}/pulls/{int(pr['number'])}",
-                {"state": "closed"})
+        for pr in gh_api("GET", _open_pr_path(repo, branch)) or []:
+            gh_api("PATCH", f"/repos/{repo}/pulls/{int(pr['number'])}",
+                   {"state": "closed"})
         return True
     except (RuntimeError, KeyError, TypeError, ValueError):
         return False

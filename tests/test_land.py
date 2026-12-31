@@ -486,50 +486,100 @@ def test_land_skips_the_deps_read_when_there_is_nothing_to_land(monkeypatch):
     assert not any("contents" in p for p in seen)
 
 
-def test_landed_records_the_privileged_paths_an_approved_branch_had(monkeypatch):
-    api = Api(main_cmp(cmp_(files=[".github/workflows/x.yml", "a.py"])))
+WF = ".github/workflows/ci.yml"
+
+
+def wf(sha, name=WF, status="modified", **extra):
+    return {"filename": name, "status": status, "sha": sha, **extra}
+
+
+def recheck_cmp(monkeypatch, *files, pulls=({"number": 7},)):
+    c = cmp_()
+    c["files"] = list(files)
+    api = Api(main_cmp(c), pulls=pulls)
     monkeypatch.setattr(sl, "gh_api", api)
+    return api
+
+
+SEEN = {(WF, "modified:aaa")}
+
+
+def test_landed_records_the_privileged_versions_an_approved_branch_had(monkeypatch):
+    recheck_cmp(monkeypatch, wf("aaa"), {"filename": "a.py", "sha": "f"}, pulls=())
     (r,) = sl.land("o/r", "s", confirm=lambda b, d: True)
-    assert r.hits == (".github/workflows/x.yml",)
+    assert set(r.hits) == SEEN
     monkeypatch.setattr(sl, "gh_api", Api({}))
     assert sl.land("o/r", "s")[0].hits == ()
 
 
-def test_recheck_closes_a_pr_that_newly_touches_a_workflow(monkeypatch):
-    api = Api(main_cmp(cmp_(files=["a.py", ".github/workflows/ci.yml"])),
-              pulls=[{"number": 7, "html_url": "u"}])
-    monkeypatch.setattr(sl, "gh_api", api)
-    out = sl.recheck("o/r", {"sbx/s/work": ()})
-    assert out == [("sbx/s/work", [".github/workflows/ci.yml"], True)]
+@pytest.mark.parametrize("files", [
+    [wf("bbb")],                                              # edited again
+    [wf("aaa", status="removed")],                            # now deleted
+    [wf("aaa"), wf("ccc", ".githooks/pre-push", "added")],    # another one
+    [wf("aaa", "old.yml", "renamed", previous_filename=WF)],  # moved away
+    [{"filename": WF}],                              # version can't be told
+])
+def test_recheck_asks_again_and_closes_on_a_no(monkeypatch, files):
+    api = recheck_cmp(monkeypatch, *files)
+    asked, baseline = [], {"sbx/s/work": tuple(SEEN)}
+    out = sl.recheck("o/r", baseline, lambda b, d: asked.append((b, d)))
+    assert [b for b, _ in asked] == ["sbx/s/work"]
+    assert [o[2] for o in out] == ["closed"] and baseline == {}
     assert api.patched == [("/repos/o/r/pulls/7", {"state": "closed"})]
 
 
-def test_recheck_leaves_a_pr_alone_when_nothing_new_is_privileged(monkeypatch):
-    api = Api(main_cmp(cmp_(files=["a.py", ".github/workflows/ci.yml"])),
-              pulls=[{"number": 7, "html_url": "u"}])
-    monkeypatch.setattr(sl, "gh_api", api)
-    # the user approved that workflow change when the PR was opened
-    assert sl.recheck("o/r", {"sbx/s/work": (".github/workflows/ci.yml",)}) == []
+def test_recheck_keeps_the_pr_on_a_yes_and_remembers_that_version(monkeypatch):
+    api = recheck_cmp(monkeypatch, wf("bbb"))
+    asked, baseline = [], {"sbx/s/work": tuple(SEEN)}
+
+    def yes(branch, detail):
+        asked.append(detail)
+        return True
+    assert sl.recheck("o/r", baseline, yes) == [
+        ("sbx/s/work", [WF], "kept")]
+    assert sl.recheck("o/r", baseline, yes) == []
+    assert asked == [WF] and not api.patched
+
+
+def test_recheck_without_a_terminal_closes(monkeypatch):
+    recheck_cmp(monkeypatch, wf("bbb"))
+    assert sl.recheck("o/r", {"sbx/s/work": tuple(SEEN)})[0][2] == "closed"
+
+
+@pytest.mark.parametrize("files, pulls", [
+    ([wf("aaa"), {"filename": "a.py", "sha": "new"}], ({"number": 7},)),
+    ([{"filename": "a.py", "sha": "new"}], ({"number": 7},)),   # change reverted
+    ([wf("bbb")], ()),                                # no open PR to ask about
+])
+def test_recheck_does_not_ask(files, pulls, monkeypatch):
+    api = recheck_cmp(monkeypatch, *files, pulls=pulls)
+    out = sl.recheck("o/r", {"sbx/s/work": tuple(SEEN)},
+                     lambda b, d: pytest.fail("asked"))
+    assert out == [] and not api.patched
     assert sl.recheck("o/r", {}) == []
-    assert api.patched == []
 
 
-def test_recheck_treats_a_truncated_file_list_as_new(monkeypatch):
-    api = Api(main_cmp(cmp_(files=["f"] * 300)), pulls=[{"number": 3}])
+def test_a_truncated_approval_does_not_cover_new_commits(monkeypatch):
+    c = cmp_(files=["f"] * 300)
+    api = Api(main_cmp(c), pulls=[{"number": 3}])
     monkeypatch.setattr(sl, "gh_api", api)
-    (r,) = sl.recheck("o/r", {"sbx/s/work": ()})
+    baseline = {"sbx/s/work": ((sl.TRUNCATED, TIP),)}
+    assert sl.recheck("o/r", baseline) == []    # same head
+    c["commits"] = [{"sha": "d" * 40, "commit": {"message": "more"}}]
+    (r,) = sl.recheck("o/r", baseline)
     assert r[1] == [sl.TRUNCATED] and api.patched
 
 
 def test_recheck_says_so_when_it_could_not_close_the_pr(monkeypatch):
-    api = Api(main_cmp(cmp_(files=[".githooks/x"])), pulls=[{"number": 3}])
+    api = recheck_cmp(monkeypatch, wf("bbb"))
 
     def failing(method, path, body=None, raw=False):
         if method == "PATCH":
             raise GitHubError("boom", 500)
         return api(method, path, body, raw)
     monkeypatch.setattr(sl, "gh_api", failing)
-    assert sl.recheck("o/r", {"sbx/s/work": ()})[0][2] is False
+    out = sl.recheck("o/r", {"sbx/s/work": ()})
+    assert out[0][2] == "close-failed"
 
 
 def test_recheck_propagates_a_failed_check(monkeypatch):
@@ -545,5 +595,5 @@ def test_a_branch_whose_pr_exists_is_not_reported_held(monkeypatch):
               pulls=[{"number": 7, "html_url": "https://github.com/o/r/pull/7"}])
     monkeypatch.setattr(sl, "gh_api", api)
     (r,) = sl.land("o/r", "s")
-    assert (r.outcome, r.hits) == ("exists", (".github/workflows/x.yml",))
+    assert (r.outcome, r.hits) == ("exists", ((".github/workflows/x.yml", ""),))
     assert not api.posted
