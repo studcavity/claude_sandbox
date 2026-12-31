@@ -119,3 +119,15 @@ def test_corrupt_store_is_an_error_not_a_silent_reset(root):
         f.write("{nope")
     with pytest.raises(ValueError, match="unreadable"):
         Store("o/r")
+
+
+def test_blanket_approvals_are_never_saved():
+    """--allow-* approves requests not made yet, so it must be typed each time."""
+    allows = ["--allow-nesting", "--allow-mounts", "--allow-files"]
+    p, args = parse(["o/r", *allows])
+    assert repo_config.apply_saved(p, args, {}) == {}
+    p, args = parse(["o/r"])
+    repo_config.apply_saved(p, args, {"allow_nesting": True,
+                                      "allow_mounts": True,
+                                      "allow_files": True})
+    assert not (args.allow_nesting or args.allow_mounts or args.allow_files)

@@ -25,11 +25,13 @@ told it came from the host user.
 ## Remembered flags
 Flags that enable or decline something are saved when you pass them and applied
 on later launches, unless you pass a different value: `--nesting`, `--mount`,
-`--usb`, `--allow-*`, `--no-*` (mounts, usb, files, deps, pr, final-check,
+`--usb`, `--no-*` (mounts, usb, files, deps, pr, final-check,
 provenance, prompts), `--tmux`, `--read-only`, `--image`, `--model`,
 `--disk-size`, `--volume-size`. List flags (`--mount`, `--usb`) accumulate.
 One-offs (`--name`, `--shell`, `--rebuild`, `--timings`, ...) are never saved.
 A saved mount whose directory is gone is dropped with a warning.
+`--allow-nesting`, `--allow-mounts` and `--allow-files` are never saved: they
+approve whatever the repo asks, including requests it has not made yet.
 
 ## Remembered answers
 Yes/no answers to the launch prompts (nesting, USB, mounts, host files,
