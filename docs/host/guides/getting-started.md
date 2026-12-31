@@ -68,7 +68,7 @@ container, and hands you a Claude Code session. See
 
 # Model
 
-Sessions use `claude-sonnet-5-5` by default. `--model` takes an alias (`opus`,
+Sessions use `claude-sonnet-5-6` by default. `--model` takes an alias (`opus`,
 `sonnet`, `haiku`) or a full model ID; `$CLAUDE_SANDBOX_MODEL` changes the
 default for every launch, and `--model default` lets Claude Code pick. It is
 passed as `claude --model <MODEL>`, so `/model` still works in the session.
