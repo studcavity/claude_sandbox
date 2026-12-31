@@ -1,5 +1,6 @@
 import argparse
 import os
+import threading
 
 import pytest
 
@@ -15,9 +16,7 @@ def parse(argv):
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     """Point every Store at a temp root."""
-    orig = Store.__init__
-    monkeypatch.setattr(Store, "__init__", lambda self, key, root=str(tmp_path):
-                        orig(self, key, root))
+    monkeypatch.setattr(repo_config, "ROOT", str(tmp_path))
     return str(tmp_path)
 
 
@@ -131,3 +130,48 @@ def test_blanket_approvals_are_never_saved():
                                       "allow_mounts": True,
                                       "allow_files": True})
     assert not (args.allow_nesting or args.allow_mounts or args.allow_files)
+
+
+def test_forget_config_repairs_a_corrupt_store(root):
+    s = Store("o/r")
+    os.makedirs(s.dir)
+    with open(s.path, "w") as f:
+        f.write("{nope")
+    p, args = parse(["o/r", "--forget-config"])
+    args.repo = "o/r"
+    cli.open_store(p, args)
+    assert not os.path.exists(s.path)
+
+
+def test_forget_config_and_no_saved_config_clash():
+    _, args = parse(["o/r", "--forget-config", "--no-saved-config"])
+    with pytest.raises(ValueError, match="can't be combined"):
+        options.normalize_args(args)
+
+
+def test_a_save_keeps_what_another_session_saved(root):
+    first, second = Store("o/r"), Store("o/r")     # both loaded before either saves
+    first.remember("a", True)
+    second.remember_flags({"tmux": True})
+    second.remember("b", False)
+    now = Store("o/r")
+    assert (now.remembered("a"), now.remembered("b")) == (True, False)
+    assert now.flags() == {"tmux": True}
+
+
+def test_parallel_saves_lose_nothing(root):
+    errors = []
+
+    def session(n):
+        try:
+            store = Store("o/r")
+            for i in range(50):
+                store.remember(f"{n}-{i}", True)
+        except Exception as e:  # a thread's exception would otherwise be lost
+            errors.append(e)
+    threads = [threading.Thread(target=session, args=(n,)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors and len(Store("o/r").data["answers"]) == 200

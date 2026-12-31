@@ -349,6 +349,9 @@ def normalize_args(args):
     """
     if args.repository and args.repo:
         raise ValueError("give the repository once: either REPOSITORY or --repo")
+    if args.forget_config and args.no_saved_config:
+        raise ValueError("--forget-config can't be combined with "
+                         "--no-saved-config")
     if args.base and not args.local:
         raise ValueError("--base only applies with --local")
     if args.recover and not args.local:
