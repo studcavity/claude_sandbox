@@ -42,11 +42,21 @@ repo asks, including requests it has not made yet.
   saved.
 
 ## Remembered answers
-Yes/no answers to the launch prompts (nesting, USB, mounts, host files,
-branch protection, rulesets, Actions hardening) are saved. Each is keyed by
-*what was approved* (a mount's paths and mode, a file's hash, a ruleset's
-effects), so if the repo changes its request you are asked again. Not
-remembered: the held-PR, resume and update prompts, which are about one event.
+Yes/no answers to the launch prompts are saved, and the launch log says when a
+saved one is used. Each is keyed by *what was asked about* (a mount's paths and
+mode, a host file's hash, a ruleset's effects), so if the repo changes its
+request you are asked again.
+
+| prompt | remembered |
+| --- | --- |
+| nesting, USB devices, mounts, host files | yes and no |
+| branch protection, rulesets, required checks, Actions hardening | **no** only |
+
+A yes to the second group changes the repo's settings on GitHub. If you later
+undo that change there, you are asked again rather than have it made silently.
+Ending input at a prompt (Ctrl-D) counts as no for that launch and is not saved.
+Not remembered at all: the held-PR, resume and update prompts, which are about
+one event.
 
 ## Control
 - `--no-saved-config`: ignore the store for this launch and write nothing.

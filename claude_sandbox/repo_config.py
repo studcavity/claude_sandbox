@@ -20,6 +20,8 @@ import re
 import shutil
 import tempfile
 
+from claude_sandbox.util import log
+
 ROOT = os.path.join(
     os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
     "claude_sandbox", "repos")
@@ -138,14 +140,22 @@ class Store:
     def remember(self, key, answer):
         self._update("answers", lambda old: {**old, key: bool(answer)})
 
-    def ask(self, key, ask, *a):
-        """`ask(*a)`'s answer, unless one is remembered for `key`."""
+    def ask(self, key, ask, *a, replay_yes=True):
+        """`ask(*a)`'s answer as a bool, unless one is remembered for `key`.
+        None from `ask` (no input) is a no that isn't remembered.
+        replay_yes=False is for a yes that changes something outside the
+        sandbox: only a no is remembered, so the change is never made again
+        without asking."""
         known = self.remembered(key)
-        if known is not None:
+        if known is False or (known and replay_yes):
+            shown = "".join(c if c.isprintable() else "?" for c in key)
+            log(f"using your saved {'yes' if known else 'no'} for {shown} "
+                f"({self.path}; --forget-config asks again)")
             return known
         answer = ask(*a)
-        self.remember(key, answer)
-        return answer
+        if answer is not None and (replay_yes or not answer):
+            self.remember(key, answer)
+        return bool(answer)
 
 
 class NullStore:
@@ -159,8 +169,8 @@ class NullStore:
     def remembered(self, key):
         return None
 
-    def ask(self, key, ask, *a):
-        return ask(*a)
+    def ask(self, key, ask, *a, replay_yes=True):
+        return bool(ask(*a))
 
     def commit(self):
         return None

@@ -604,3 +604,30 @@ def test_launcher_offers_only_static_checks(flow):
     names = [c["context"] for c in
              st["applied"][0]["rules"][-1]["parameters"]["required_status_checks"]]
     assert names == ["lint"]
+
+
+@pytest.mark.parametrize("answer, asked_again", [(False, False), (True, True)])
+def test_only_a_no_to_protection_is_remembered(flow, tmp_path, answer,
+                                               asked_again):
+    """A yes writes to GitHub: if the user removes the ruleset there, the next
+    launch must ask, not put it back."""
+    from claude_sandbox.repo_config import Store
+    box, st = flow
+    st["answers"] = [answer, False]
+    for _ in range(2):              # the ruleset is missing on both launches
+        box.args.store = Store("o/r", root=str(tmp_path / "store"))
+        box.backend.protect_default_branch()
+    assert len(st["asked"]) == (2 if asked_again else 1)
+    assert len(st["applied"]) == (1 if answer else 0)
+
+
+def test_a_declined_repo_ruleset_is_asked_again_only_if_it_changes(flow, base,
+                                                                   tmp_path):
+    from claude_sandbox.repo_config import Store
+    box, st = flow
+    st["answers"] = [False, False]
+    for rs in (base, base, dict(base, enforcement="evaluate")):
+        st["repo_rulesets"] = ([rs], [])
+        box.args.store = Store("o/r", root=str(tmp_path / "store"))
+        box.backend.protect_default_branch()
+    assert len(st["asked"]) == 2

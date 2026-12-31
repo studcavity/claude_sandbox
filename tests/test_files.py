@@ -250,3 +250,17 @@ def test_apply_deps_installs_baked_files(monkeypatch, fake_box):
     assert fake_box.calls == [
         ("put_user_file", ".config/tool/cfg", DATA, "0600"),
         ("put_user_file", "h", DATA, "0644")]
+
+
+def test_a_host_file_is_asked_about_again_when_it_changes(monkeypatch, make_args,
+                                                          tmp_path):
+    from claude_sandbox.repo_config import Store
+    monkeypatch.setattr(sandbox.sys, "stdin", _Tty())
+    asked = []
+    monkeypatch.setattr(sandbox, "ask_file",
+                        lambda e: asked.append(e["sha256"]) or True)
+    for sha in ("a" * 64, "a" * 64, "b" * 64):
+        box = _box(monkeypatch, make_args, host_files=[host_entry(sha256=sha)],
+                   store=Store("o/r", root=str(tmp_path / "store")))
+        box.resolve_files()
+    assert asked == ["a" * 64, "b" * 64]

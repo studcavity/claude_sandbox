@@ -418,9 +418,9 @@ class Sandbox:
         granted, self.declined_files = deps_files.resolve(
             entries, getattr(a, "allow_files", False),
             (lambda e: self.store.ask(
-                "file:" + repo_config.digest(
-                    e["name"], e["host_path"], e["dest"], e["mode"],
-                    e["sha256"]), ask_file, e))
+                f"file:{e['name']}:" + repo_config.digest(
+                    e["host_path"], e["dest"], e["mode"], e["sha256"]),
+                ask_file, e))
             if sys.stdin.isatty() else None)
         for e in self.declined_files:
             log(f"file {e['name']} (host path {e['host_path']!r}) not "
@@ -1052,7 +1052,7 @@ def ask_usb(req):
     try:
         return input("Attach? [y/N] ").strip().lower() in ("y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 def ask_mount(mount, description):
@@ -1069,7 +1069,7 @@ def ask_mount(mount, description):
     try:
         return input("Mount? [y/N] ").strip().lower() in ("y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 def ask_nesting(request):
@@ -1086,7 +1086,7 @@ def ask_nesting(request):
     try:
         return input("Allow nesting? [y/N] ").strip().lower() in ("y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 def ask_file(entry):
@@ -1101,7 +1101,7 @@ def ask_file(entry):
     try:
         return input("Copy it? [y/N] ").strip().lower() in ("y", "yes")
     except EOFError:
-        return False
+        return None  # a no, not to be remembered
 
 
 def make_backend(args):
