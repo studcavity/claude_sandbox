@@ -60,6 +60,21 @@ jobs:
           shellcheck --version
       - name: Lint (shellcheck)
         run: shellcheck run.sh scripts/*.sh .githooks/*
+      - name: Install gh and openssl
+        # tests/integration/test_gh.py drives the real gh against a local HTTPS
+        # server made with openssl, and skips without either. Not on the
+        # runner image; the runner has sudo.
+        run: |
+          missing=()
+          for tool in gh openssl; do
+            command -v "$tool" >/dev/null || missing+=("$tool")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq "${missing[@]}"
+          fi
+          gh --version | head -1
+          openssl version
       - name: Run tests
         run: |
           set +e
@@ -74,8 +89,7 @@ jobs:
       # The few read-only calls to real GitHub (tests/integration/test_gh.py,
       # `live`): no container needed, so they belong here, not on the VM. The
       # token is the run's own, read-only (`permissions` above). They skip
-      # without `gh` on the runner, so a skip fails the step: it would
-      # otherwise say nothing.
+      # without `gh`, so a skip fails the step: it would otherwise say nothing.
       - name: Live GitHub read-only checks (must not be skipped)
         env:
           CS_GH_LIVE: "1"
@@ -83,7 +97,7 @@ jobs:
         run: |
           python -m pytest tests/integration/test_gh.py -k live -rs | tee pytest.out
           if grep -q SKIPPED pytest.out; then
-            echo "live GitHub tests were skipped (is gh installed on the runner?)" >&2
+            echo "live GitHub tests were skipped" >&2
             exit 1
           fi
 

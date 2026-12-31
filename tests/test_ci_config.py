@@ -218,6 +218,11 @@ def test_live_github_checks_run_in_the_test_job_not_on_the_vm(workflow):
     (no `gh` there) fails the step. The VM job keeps only the incus tests."""
     jobs = workflow["jobs"]
     (step,) = [s for s in jobs["test"]["steps"] if "CS_GH_LIVE" in s.get("env", {})]
+    install = next(s for s in jobs["test"]["steps"]
+                   if s.get("name") == "Install gh and openssl")
+    steps = jobs["test"]["steps"]
+    assert steps.index(install) < steps.index(step)
+    assert "gh openssl" in install["run"] and "apt-get install" in install["run"]
     assert "-k live" in step["run"] and "grep -q SKIPPED" in step["run"]
     assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
     for s in jobs["integration"]["steps"]:
