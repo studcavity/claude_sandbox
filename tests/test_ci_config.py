@@ -211,3 +211,15 @@ def test_only_the_incus_job_is_on_a_github_hosted_runner(repo_root):
                 runners[name] = job["runs-on"]
     assert runners.pop("integration") == "ubuntu-24.04"
     assert set(runners.values()) == {"claude-sandbox"}
+
+
+def test_live_github_checks_run_in_the_test_job_not_on_the_vm(workflow):
+    """They need no container, so they run on the self-hosted runner, and a skip
+    (no `gh` there) fails the step. The VM job keeps only the incus tests."""
+    jobs = workflow["jobs"]
+    (step,) = [s for s in jobs["test"]["steps"] if "CS_GH_LIVE" in s.get("env", {})]
+    assert "-k live" in step["run"] and "grep -q SKIPPED" in step["run"]
+    assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
+    for s in jobs["integration"]["steps"]:
+        assert "CS_GH_LIVE" not in s.get("env", {})
+        assert "gh" not in s.get("run", "").split("-m ")[-1].split()[:1]

@@ -71,6 +71,21 @@ jobs:
             grep -E '^(FAILED|ERROR) ' pytest.out | head -20 | sed 's/^/::error::/'
           fi
           exit "$rc"
+      # The few read-only calls to real GitHub (tests/integration/test_gh.py,
+      # `live`): no container needed, so they belong here, not on the VM. The
+      # token is the run's own, read-only (`permissions` above). They skip
+      # without `gh` on the runner, so a skip fails the step: it would
+      # otherwise say nothing.
+      - name: Live GitHub read-only checks (must not be skipped)
+        env:
+          CS_GH_LIVE: "1"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m pytest tests/integration/test_gh.py -k live -rs | tee pytest.out
+          if grep -q SKIPPED pytest.out; then
+            echo "live GitHub tests were skipped (is gh installed on the runner?)" >&2
+            exit 1
+          fi
 
   # Real-container tests (tests/integration). Same trigger rules as above.
   # The one job NOT on the self-hosted `claude-sandbox` runner: that is an ARC
@@ -105,11 +120,8 @@ jobs:
       - name: Run integration tests (must not be skipped)
         env:
           CS_INTEGRATION: "1"
-          # Real read-only GitHub calls through the runner's preinstalled gh.
-          CS_GH_LIVE: "1"
-          GH_TOKEN: ${{ github.token }}
         run: |
-          python -m pytest -m "(incus or gh) and not smoke" tests/integration -rs | tee pytest.out
+          python -m pytest -m "incus and not smoke" tests/integration -rs | tee pytest.out
           if grep -q SKIPPED pytest.out; then
             echo "integration tests were skipped" >&2
             exit 1
