@@ -144,7 +144,8 @@ def build_parser():
     p.add_argument("--no-repo", action="store_true",
                    help="just a container to prompt in: no repository, no "
                         "GitHub, no credential, and nothing leaves it (use "
-                        "--mount to keep files)")
+                        "--mount DIR:rw to keep files; plain DIR is "
+                        "read-only)")
     p.add_argument("--github-user", metavar="USER",
                    default=os.environ.get("CLAUDE_SANDBOX_GITHUB_USER")
                    or DEFAULT_GITHUB_USER,

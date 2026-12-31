@@ -3,7 +3,7 @@
 You are running inside a **throwaway Incus container** (`$container`), not on
 the user's machine, with **no repository**. When this Claude Code session
 exits, the container is destroyed and **everything in it is lost**, except
-files in a host directory mounted below.
+files in a host directory mounted below as read-write.
 
 ## Access
 $access

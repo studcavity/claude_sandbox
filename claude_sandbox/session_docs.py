@@ -1,15 +1,15 @@
 """session_docs.py - the OKF docs a session reads on demand inside its container.
 
 `docs/session/` holds the source: `common/` (concepts both backends share) and
-one directory per backend kind (`github/`, `local/`) with that backend's own
+one directory per backend kind (`github/`, `local/`, `none/`) with that backend's own
 concepts and its root `index.md`. A launch copies `common/` plus the matching
 kind, flattened, to `~/.claude/docs/sandbox/` as one OKF bundle. The session's
 CLAUDE.md names that path and says when to read what, so the always-loaded
 prompt stays small and the rest is found when needed (spec: docs/dev/
 architecture/session-docs.md).
 
-Why assembled rather than two full bundles: most concepts are identical for
-both backends, and a copy would drift. Why static files rather than rendered
+Why assembled rather than full bundles per backend: most concepts are identical
+for all of them, and a copy would drift. Why static files rather than rendered
 templates: per-session facts (container name, mounts, devices) stay in
 CLAUDE.md; these pages are the part that does not change per session. The text
 comes from this checkout on the host, never from the repo being worked on, so
@@ -38,15 +38,21 @@ def _concepts(directory):
                   and not os.path.islink(os.path.join(directory, n)))
 
 
-def session_doc_files(kind, src=paths.SESSION_DOCS):
+def session_doc_files(kind, src=paths.SESSION_DOCS, only=None):
     """[(path in the container, bytes, mode)] for the bundle of backend `kind`.
 
     ValueError if the kind has no root `index.md`, if a name exists in both
     `common/` and the kind's directory (which one would win is a guess), or if
-    `common/` has an `index.md` (a variant owns the index)."""
+    `common/` has an `index.md` (a variant owns the index). `only`: the
+    `common/` file names to ship (default all); ValueError for one that is
+    not there."""
     kind_dir = os.path.join(src, kind)
     common = _concepts(os.path.join(src, COMMON))
     own = _concepts(kind_dir)
+    if only is not None:
+        if set(only) - set(common):
+            raise ValueError(f"not in {COMMON}/: {', '.join(sorted(set(only) - set(common)))}")
+        common = [n for n in common if n in only]
     if "index.md" not in own:
         raise ValueError(f"{kind_dir}/index.md is missing")
     if "index.md" in common:

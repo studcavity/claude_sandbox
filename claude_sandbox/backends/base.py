@@ -39,6 +39,7 @@ class Backend(abc.ABC):
     # -- identity --------------------------------------------------------------
     kind = ""   # selects the `<!-- if KIND -->` blocks of the CLAUDE.md template
     template = "sandbox_CLAUDE.md"   # in data/; --claude-md overrides it
+    common_docs: Optional[tuple] = None   # names of the docs/session/common files to ship (None: all)
 
     @property
     @abc.abstractmethod

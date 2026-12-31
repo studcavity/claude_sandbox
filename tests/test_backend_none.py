@@ -1,6 +1,7 @@
 """backends/none.py: the no-repo backend (`--no-repo`)."""
 import os
 import re
+import subprocess
 
 import pytest
 
@@ -45,7 +46,11 @@ def test_no_repo_refuses_to_mix_with_github_modes(extra, named):
 
 
 def test_no_repo_refuses_local(tmp_path):
-    with pytest.raises(ValueError, match="--local"):
+    # a real git repo, so --local's own path check passes and only the clash can fail
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@e.invalid",
+                    "commit", "-q", "--allow-empty", "-m", "i"], check=True)
+    with pytest.raises(ValueError, match="can't be combined with --local"):
         parse("--no-repo", "--local", str(tmp_path))
 
 
@@ -59,7 +64,7 @@ def test_the_no_repo_session_text_renders_and_points_at_pages_it_ships(repo_root
         access=b.access_lines(HOME, ""))
     assert not re.search(r"\$[a-z_{]", md), "unsubstituted placeholder"
     assert "the **none** backend" in md
-    shipped = {p.rsplit("/", 1)[1] for p, _, _ in session_docs.session_doc_files(b.kind)}
+    shipped = {p.rsplit("/", 1)[1] for p, _, _ in session_docs.session_doc_files(b.kind, only=b.common_docs)}
     pages = set(re.findall(r"`([a-z-]+\.md)`", md))
     assert pages and pages <= shipped, pages - shipped
     # the shared template would tell this session about branches and PRs
