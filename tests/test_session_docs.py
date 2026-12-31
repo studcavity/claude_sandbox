@@ -15,17 +15,20 @@ from claude_sandbox import session_docs
 from claude_sandbox import session_tool
 from claude_sandbox.backends import github as bg
 from claude_sandbox.backends import local as backends_local
+from claude_sandbox.backends.none import NoRepoBackend
 from claude_sandbox.container import deps as container_deps
 from claude_sandbox.container import host
 
-KINDS = [bg.GitHubBackend.kind, backends_local.LocalBackend.kind]
+BACKENDS = [bg.GitHubBackend, backends_local.LocalBackend, NoRepoBackend]
+KINDS = [b.kind for b in BACKENDS]
+ONLY = {b.kind: b.common_docs for b in BACKENDS}
 HOME_DOCS = session_docs.CONTAINER_DOCS + "/"
 
 
 def assembled(kind):
     """{file name: text} of the bundle a session of this kind gets."""
     return {p.removeprefix(HOME_DOCS): d.decode()
-            for p, d, _ in session_docs.session_doc_files(kind)}
+            for p, d, _ in session_docs.session_doc_files(kind, only=ONLY[kind])}
 
 
 def frontmatter(text):
@@ -35,7 +38,7 @@ def frontmatter(text):
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_bundle_is_flat_under_the_container_docs_dir(kind):
-    files = session_docs.session_doc_files(kind)
+    files = session_docs.session_doc_files(kind, only=ONLY[kind])
     assert files and all(p.startswith(HOME_DOCS) and "/" not in p[len(HOME_DOCS):]
                          for p, _, _ in files)
     assert all(m == "0644" for _, _, m in files)
@@ -65,7 +68,7 @@ def test_links_resolve_inside_the_assembled_bundle(kind):
             assert target in docs, f"{name} links to {target}, not in the {kind} bundle"
 
 
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("kind", KINDS[:2])   # none has its own template: test_backend_none.py
 def test_the_prompt_only_points_at_pages_that_exist(kind, repo_root):
     t = open(os.path.join(repo_root, "claude_sandbox", "data", "sandbox_CLAUDE.md")).read()
     md = render.render_claude_md(
@@ -117,6 +120,20 @@ def test_a_kind_without_an_index_or_a_common_index_is_refused(tmp_path):
     (tmp_path / "common" / "index.md").write_text("c")
     with pytest.raises(ValueError, match="belongs to each backend"):
         session_docs.session_doc_files("k", src=str(tmp_path))
+
+
+def test_only_ships_the_named_common_files_and_refuses_a_missing_one(tmp_path):
+    for d in ("common", "k"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "k" / "index.md").write_text("i")
+    (tmp_path / "common" / "a.md").write_text("a")
+    (tmp_path / "common" / "b.md").write_text("b")
+    names = lambda **kw: [p.rsplit("/", 1)[1] for p, _, _ in  # noqa: E731
+                          session_docs.session_doc_files("k", src=str(tmp_path), **kw)]
+    assert names(only=("a.md",)) == ["a.md", "index.md"]
+    assert names() == ["a.md", "b.md", "index.md"]
+    with pytest.raises(ValueError, match="not in common/: c.md"):
+        names(only=("c.md",))
 
 
 def test_symlinks_and_hidden_files_are_not_shipped(tmp_path):

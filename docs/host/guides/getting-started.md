@@ -46,7 +46,7 @@ apply to only one.
 `--account-key`, because an account-wide key can push to every repo you can.
 For code that is not on GitHub, see [Local repositories](local-repos.md). To
 just prompt in a container, with no repository, GitHub access or credential,
-use `--no-repo`: nothing leaves the container, so use `--mount` to keep files.
+use `--no-repo`: nothing leaves the container, so use `--mount DIR:rw` to keep files (a plain `--mount DIR` is read-only).
 `--help` is the reference for flags and defaults; this documentation only
 mentions the ones that need explaining.
 

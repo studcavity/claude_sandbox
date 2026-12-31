@@ -617,7 +617,8 @@ class Sandbox:
         """Copy the session's OKF docs (common/ plus this backend's kind) into
         ~/.claude/docs/sandbox. Directory made as the session user, files
         arrive as root in one tar stream (see session_docs)."""
-        files = session_docs.session_doc_files(self.backend.kind)
+        files = session_docs.session_doc_files(
+            self.backend.kind, only=self.backend.common_docs)
         self.box.user("mkdir -p " + shlex.quote(session_docs.CONTAINER_DOCS))
         self.box.root_argv(["tar", "-xzf", "-", "-C", "/"],
                            input=session_tool.session_tool_archive(files))
