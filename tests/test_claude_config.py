@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 
@@ -42,10 +43,13 @@ def test_api_key_approved_by_last_20_chars_only():
 
 
 def run_merge(home, state):
+    # Only HOME is the point. The rest of the environment stays: a toolcache
+    # python (the CI runner's) needs e.g. LD_LIBRARY_PATH to even start, and
+    # exited 127 with a bare env. `-I` already ignores PYTHON* variables.
     return subprocess.run([sys.executable, "-I", "-c", cc.MERGE_SCRIPT],
                           input=cc.merge_input(state), text=True,
-                          capture_output=True, env={"HOME": str(home)},
-                          check=True)
+                          capture_output=True,
+                          env={**os.environ, "HOME": str(home)}, check=True)
 
 
 def test_merge_script_creates_files_and_preserves_existing_keys(tmp_path):
