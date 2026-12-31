@@ -270,3 +270,16 @@ def test_setup_scripts_of_a_saved_deps_file_are_named(root, make_args):
     with open(os.path.join(args.store.dir, "claude_sandbox_deps.yaml"), "w") as f:
         f.write("setup:\n  - {name: s, path: tools/setup.sh}\n")
     assert base.saved_setup_paths(args) == ["tools/setup.sh"]
+
+
+def test_forget_config_keeps_the_hand_written_files(root):
+    """They may be the only copy, and the launcher itself suggests the flag."""
+    store = Store("o/r")
+    store.remember("nesting", False)
+    names = ("claude_sandbox_deps.yaml", "claude_sandbox_host.yaml")
+    for name in names:
+        with open(os.path.join(store.dir, name), "w") as f:
+            f.write("# mine\n")
+    launch("--forget-config")
+    assert Store("o/r").remembered("nesting") is None
+    assert [Store("o/r").read_file(n) for n in names] == [b"# mine\n"] * 2

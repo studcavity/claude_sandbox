@@ -9,7 +9,8 @@ Each repo gets a directory under `$XDG_CONFIG_HOME/claude_sandbox/repos/`:
 It lives on the host and only you write it, so what it holds is your grant, not
 the repo's request. Answers are keyed by the *content* being approved (a mount's
 paths and mode, a file's hash, ...), so a repo that changes its request is asked
-again. `--forget-config` deletes the directory; `--no-saved-config` ignores it.
+again. `--forget-config` deletes config.json, never your two files;
+`--no-saved-config` ignores all three.
 """
 import argparse
 import fcntl
@@ -17,7 +18,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 
 from claude_sandbox.util import log
@@ -56,10 +56,11 @@ def store_dir(key, root=None):
 
 
 def forget(key, root=None):
-    """Delete a repo's whole store, deps/host files included. Not a Store
-    method: a corrupt config.json must not stop it being deleted."""
+    """Delete a repo's saved flags and answers. The deps/host files put there
+    by hand stay: they may be the only copy. Not a Store method: a corrupt
+    config.json must not stop it being deleted."""
     try:
-        shutil.rmtree(store_dir(key, root))
+        os.unlink(os.path.join(store_dir(key, root), "config.json"))
     except FileNotFoundError:
         pass
 
