@@ -216,8 +216,8 @@ def _open_pr_path(repo, branch):
 def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
                 compare=None, open_prs=None):
     """Open a PR for one branch -> Landed. Outcomes: 'empty' (nothing ahead
-    of the default branch), 'held' (privileged files), 'exists' (open PR url)
-    or 'opened' (PR url).
+    of the default branch), 'exists' (open PR url), 'held' (privileged files,
+    no PR) or 'opened' (PR url).
 
     Every PR targets the default branch, so a branch built on another of the
     session's branches shows their commits too (and is held if they are).
@@ -244,18 +244,20 @@ def land_branch(repo, branch, default, extra_sensitive=(), confirm=None,
         hits = sensitive_paths(files, extra_sensitive)
         if hits:
             hold = ", ".join(hits[:5]) + (" ..." if len(hits) > 5 else "")
+    # Before the hold: a PR that is already open (approved at the early
+    # landing, or opened by hand) has nothing left to hold, and reporting it
+    # held would also skip its provenance status.
+    open_ = (open_prs or (lambda: gh_api("GET", _open_pr_path(repo, branch))))()
+    if open_:
+        return Landed(branch, open_[0].get("base", {}).get("ref", default),
+                      "exists", open_[0]["html_url"], cum["ahead_by"],
+                      tuple(hits))
     if hold and not (confirm and confirm(branch, hold)):
         return Landed(branch, default, "held", hold, cum["ahead_by"])
     tip = checked_tip(cum)
     if not tip:
         return Landed(branch, default, "held", "couldn't pin the branch tip "
                       "(250+ commits?)", cum["ahead_by"])
-
-    open_ = (open_prs or (lambda: gh_api("GET", _open_pr_path(repo, branch))))()
-    if open_:
-        return Landed(branch, open_[0].get("base", {}).get("ref", default),
-                      "exists", open_[0]["html_url"], cum["ahead_by"],
-                      tuple(hits))
     subjects = [c["commit"]["message"].split("\n", 1)[0]
                 for c in cum.get("commits") or []]
     messages = [((c.get("sha") or "")[:7], c["commit"]["message"])
