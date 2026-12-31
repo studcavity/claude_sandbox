@@ -36,7 +36,7 @@ from claude_sandbox.github import land as github_land
 from claude_sandbox.portable import check as portable_check
 from claude_sandbox.portable import names
 from claude_sandbox.portable import untrusted
-from claude_sandbox.backends.base import Backend
+from claude_sandbox.backends.base import Backend, saved_setup_paths
 from claude_sandbox.container.incus import HOME, Container
 from claude_sandbox.util import log, run
 
@@ -435,7 +435,8 @@ class LocalBackend(Backend):
             print("\n" + report(self.primary, self.base, self.base_sha,
                                 session_id, imported,
                                 key=provenance_mod.load_key(
-                                    self.id, session_id, self.key_root)),
+                                    self.id, session_id, self.key_root),
+                                extra_setup=saved_setup_paths(self.args)),
                   file=sys.stderr)
         except Exception as e:
             log(f"warning: couldn't build the review report: {e}")
@@ -574,8 +575,8 @@ def format_report(primary, base, session, rows):
     return "\n".join(out)
 
 
-def report(primary, base, base_sha, session, imported, key):
-    setup = setup_paths(primary, base_sha)
+def report(primary, base, base_sha, session, imported, key, extra_setup=()):
+    setup = [*setup_paths(primary, base_sha), *extra_setup]
     return format_report(primary, base, session, [
         branch_facts(primary, base_sha, session, ref, tip, key, setup)
         for ref, tip in imported])

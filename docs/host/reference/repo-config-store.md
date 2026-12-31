@@ -19,8 +19,10 @@ on the host: `~/.config/claude_sandbox/repos/<name>-<hash>/` (under
 | `claude_sandbox_host.yaml` | optional; ditto (requests still need your approval) |
 
 The last two are for repos you don't want to put those files in. Drop the file
-in the directory; it is validated exactly like a repo's, and the session is
-told it came from the host user.
+in the directory; it is validated exactly like a repo's. For the deps file the
+session is told it came from the host user (nothing tells it about the host
+file). Scripts your deps file names under `setup:` hold a PR for review like the
+repo's own, and the background image refresh builds from your copy.
 
 ## Remembered flags
 Flags that enable or decline something are saved when you pass them and applied

@@ -641,3 +641,19 @@ def test_the_approval_prompt_is_handed_the_branchs_diff(monkeypatch):
     sl.recheck("o/r", {"sbx/s/work": ()},
                lambda b, d, diff: seen.append(diff()) or True)
     assert seen == [DIFF, DIFF]
+
+
+def test_extra_sensitive_paths_hold_a_branch_and_are_rechecked(monkeypatch):
+    """Setup scripts from the host user's saved deps file, which the repo's
+    own deps file doesn't name."""
+    script = {"filename": "tools/setup.sh", "sha": "a", "status": "modified"}
+    recheck_cmp(monkeypatch, script, pulls=())
+    assert sl.land("o/r", "s")[0].outcome != "held"
+    recheck_cmp(monkeypatch, script, pulls=())
+    (r,) = sl.land("o/r", "s", extra_sensitive=["tools/setup.sh"])
+    assert r.outcome == "held"
+    recheck_cmp(monkeypatch, script)
+    asked = []
+    sl.recheck("o/r", {"sbx/s/work": ()}, lambda b, d, _: asked.append(d) or True,
+               extra_sensitive=["tools/setup.sh"])
+    assert asked == ["tools/setup.sh"]

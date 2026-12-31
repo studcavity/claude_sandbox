@@ -20,7 +20,22 @@ host, bundles in and out, branches imported into it) and
 import abc
 from typing import Optional
 
+from claude_sandbox import repo_config
+from claude_sandbox.container import deps
 from claude_sandbox.container.incus import HOME
+
+
+def saved_setup_paths(args):
+    """`setup:` script paths in the host user's own deps file, if they keep
+    one: held for review like the repo's. [] if none or invalid (an invalid
+    file aborts every launch, so nothing in it would run)."""
+    raw = repo_config.of(args).read_file(deps.DEPS_FILE)
+    if raw is None:
+        return []
+    try:
+        return [s["path"] for s in deps.parse(raw).get("setup") or []]
+    except deps.DepsError:
+        return []
 
 
 class Backend(abc.ABC):
