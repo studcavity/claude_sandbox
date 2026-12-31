@@ -53,11 +53,16 @@ characters each, at most four jobs per branch).
   watched. At most three watches per session.
 - **Privileged files.** A yes to a branch that touches `.github/`, hooks, deps
   or setup files covers those files as they were then. After each resumed push,
-  and again at exit, the launcher asks `Keep its PR open? [y/N]` for any branch
+  and again at exit, the launcher asks `Keep its PR open? [y/N/d = show diff]` for any branch
   that added, edited, renamed or deleted one since, and closes the PR unless you
   say yes (without a terminal it closes it). The CI run that push triggered has
   already started, so a session told to fix CI is also told not to edit
   workflows.
+- **Reviewing without leaving the terminal.** `d` at either prompt shows the
+  diff from the default branch to the exact commit you'd be approving, in
+  `less` (from GitHub, not from the container, which the session controls).
+  Control and invisible characters are spelled out (`\x1b`, `\u202e`), and it
+  says `INCOMPLETE` when GitHub didn't send every changed file.
 
 # prek
 

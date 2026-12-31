@@ -165,7 +165,7 @@ def test_confirmed_hold_opens_the_pr(monkeypatch):
     api = Api(main_cmp(cmp_(files=[".github/workflows/x.yml"])))
     monkeypatch.setattr(sl, "gh_api", api)
     asked = []
-    (r,) = sl.land("o/r", "s", confirm=lambda b, d: asked.append((b, d)) or True)
+    (r,) = sl.land("o/r", "s", confirm=lambda b, d, _: asked.append((b, d)) or True)
     assert asked == [("sbx/s/work", ".github/workflows/x.yml")]
     assert r.outcome == "opened" and len(api.posted) == 1
 
@@ -173,13 +173,13 @@ def test_confirmed_hold_opens_the_pr(monkeypatch):
 def test_declined_hold_stays_held(monkeypatch):
     api = Api(main_cmp(cmp_(files=[".github/workflows/x.yml"])))
     monkeypatch.setattr(sl, "gh_api", api)
-    (r,) = sl.land("o/r", "s", confirm=lambda b, d: False)
+    (r,) = sl.land("o/r", "s", confirm=lambda b, d, _: False)
     assert r.outcome == "held" and api.posted == []
 
 
 def test_confirm_is_not_asked_for_clean_branches(monkeypatch):
     monkeypatch.setattr(sl, "gh_api", Api({}))
-    sl.land("o/r", "s", confirm=lambda b, d: pytest.fail("asked"))
+    sl.land("o/r", "s", confirm=lambda b, d, _: pytest.fail("asked"))
 
 
 def test_unpinnable_tip_is_never_overridable(monkeypatch):
@@ -187,7 +187,7 @@ def test_unpinnable_tip_is_never_overridable(monkeypatch):
     c["total_commits"] = 300  # more than the compare lists
     api = Api(main_cmp(c))
     monkeypatch.setattr(sl, "gh_api", api)
-    (r,) = sl.land("o/r", "s", confirm=lambda b, d: True)
+    (r,) = sl.land("o/r", "s", confirm=lambda b, d, _: True)
     assert r.outcome == "held" and api.posted == []
 
 
@@ -195,7 +195,7 @@ def test_confirmed_branch_that_moves_is_still_closed(monkeypatch):
     api = Api(main_cmp(cmp_(files=[".github/x.yml"])))
     api.head_sha = "b" * 40
     monkeypatch.setattr(sl, "gh_api", api)
-    (r,) = sl.land("o/r", "s", confirm=lambda b, d: True)
+    (r,) = sl.land("o/r", "s", confirm=lambda b, d, _: True)
     assert r.outcome == "held" and api.patched
 
 
@@ -470,7 +470,7 @@ def test_land_reads_run_concurrently_but_writes_stay_on_this_thread(monkeypatch)
             writers.append(threading.current_thread())
         return api(method, path, body, raw)
     monkeypatch.setattr(sl, "gh_api", gated)
-    results = sl.land("o/r", "s", confirm=lambda b, d: prompts.append(
+    results = sl.land("o/r", "s", confirm=lambda b, d, _: prompts.append(
         threading.current_thread()))
     assert [r.branch for r in results] == branches
     assert [p["head"] for p in api.posted] == branches
@@ -506,7 +506,7 @@ SEEN = {(WF, "modified:aaa")}
 
 def test_landed_records_the_privileged_versions_an_approved_branch_had(monkeypatch):
     recheck_cmp(monkeypatch, wf("aaa"), {"filename": "a.py", "sha": "f"}, pulls=())
-    (r,) = sl.land("o/r", "s", confirm=lambda b, d: True)
+    (r,) = sl.land("o/r", "s", confirm=lambda b, d, _: True)
     assert set(r.hits) == SEEN
     monkeypatch.setattr(sl, "gh_api", Api({}))
     assert sl.land("o/r", "s")[0].hits == ()
@@ -522,7 +522,7 @@ def test_landed_records_the_privileged_versions_an_approved_branch_had(monkeypat
 def test_recheck_asks_again_and_closes_on_a_no(monkeypatch, files):
     api = recheck_cmp(monkeypatch, *files)
     asked, baseline = [], {"sbx/s/work": tuple(SEEN)}
-    out = sl.recheck("o/r", baseline, lambda b, d: asked.append((b, d)))
+    out = sl.recheck("o/r", baseline, lambda b, d, _: asked.append((b, d)))
     assert [b for b, _ in asked] == ["sbx/s/work"]
     assert [o[2] for o in out] == ["closed"] and baseline == {}
     assert api.patched == [("/repos/o/r/pulls/7", {"state": "closed"})]
@@ -532,7 +532,7 @@ def test_recheck_keeps_the_pr_on_a_yes_and_remembers_that_version(monkeypatch):
     api = recheck_cmp(monkeypatch, wf("bbb"))
     asked, baseline = [], {"sbx/s/work": tuple(SEEN)}
 
-    def yes(branch, detail):
+    def yes(branch, detail, diff):
         asked.append(detail)
         return True
     assert sl.recheck("o/r", baseline, yes) == [
@@ -554,7 +554,7 @@ def test_recheck_without_a_terminal_closes(monkeypatch):
 def test_recheck_does_not_ask(files, pulls, monkeypatch):
     api = recheck_cmp(monkeypatch, *files, pulls=pulls)
     out = sl.recheck("o/r", {"sbx/s/work": tuple(SEEN)},
-                     lambda b, d: pytest.fail("asked"))
+                     lambda b, d, _: pytest.fail("asked"))
     assert out == [] and not api.patched
     assert sl.recheck("o/r", {}) == []
 
@@ -597,3 +597,47 @@ def test_a_branch_whose_pr_exists_is_not_reported_held(monkeypatch):
     (r,) = sl.land("o/r", "s")
     assert (r.outcome, r.hits) == ("exists", ((".github/workflows/x.yml", ""),))
     assert not api.posted
+
+
+# -- the diff shown before a yes ---------------------------------------------------
+DIFF = "diff --git a/x b/x\n@@ -1 +1 @@\n+new\n"
+
+
+def test_visible_spells_out_what_could_hide_code():
+    out = sl.visible("+a\x1b[8mhidden\u202e\u200b\r\tz\r\n+\x07é\n")
+    assert out == "+a\\x1b[8mhidden\\u202e\\u200b\\r    z\n+\\x07é\n"
+
+
+def test_branch_diff_is_of_the_checked_commit_not_the_moving_branch(monkeypatch):
+    paths = []
+    monkeypatch.setattr(sl, "gh_diff", lambda p: paths.append(p) or DIFF)
+    assert sl.branch_diff("o/r", "main", cmp_(files=["x"])) == DIFF
+    assert paths == [f"/repos/o/r/compare/main...{TIP}"]
+
+
+@pytest.mark.parametrize("files, note", [
+    (["x", "y"], "1 of 2 changed"), (["x"] * 300, "of 300+ changed")])
+def test_branch_diff_says_when_it_is_not_all_of_it(monkeypatch, files, note):
+    monkeypatch.setattr(sl, "gh_diff", lambda p: DIFF)
+    out = sl.branch_diff("o/r", "main", cmp_(files=files))
+    assert out.startswith("*** INCOMPLETE") and note in out and "+new" in out
+
+
+def test_branch_diff_never_raises(monkeypatch):
+    def fail(path):
+        raise GitHubError("diff too large\x1b[2J", 406)
+    monkeypatch.setattr(sl, "gh_diff", fail)
+    out = sl.branch_diff("o/r", "main", cmp_())
+    assert "too large" in out and "\x1b" not in out
+    assert "pin" in sl.branch_diff("o/r", "main", cmp_() | {"commits": []})
+
+
+def test_the_approval_prompt_is_handed_the_branchs_diff(monkeypatch):
+    monkeypatch.setattr(sl, "gh_api", recheck_cmp(monkeypatch, wf("aaa"), pulls=()))
+    monkeypatch.setattr(sl, "gh_diff", lambda p: DIFF)
+    seen = []
+    sl.land("o/r", "s", confirm=lambda b, d, diff: seen.append(diff()))
+    recheck_cmp(monkeypatch, wf("bbb"))
+    sl.recheck("o/r", {"sbx/s/work": ()},
+               lambda b, d, diff: seen.append(diff()) or True)
+    assert seen == [DIFF, DIFF]

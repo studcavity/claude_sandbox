@@ -143,6 +143,14 @@ def test_raw_sends_the_raw_accept_header_and_returns_bytes(api):
     assert api.requests[0]["accept"] == "application/vnd.github.raw+json"
 
 
+def test_diff_sends_the_diff_accept_header_and_returns_text(api):
+    out = g.gh_diff("/repos/me/p/compare/main...abc")
+    assert "octo" in out
+    req = api.requests[0]
+    assert req["method"] == "GET"
+    assert req["accept"] == "application/vnd.github.diff"
+
+
 def test_404_maps_to_githuberror_with_code(api):
     with pytest.raises(g.GitHubError) as e:
         g.gh_api("GET", "/repos/me/p/contents/missing")

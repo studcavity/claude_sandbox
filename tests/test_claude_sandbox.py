@@ -1244,15 +1244,34 @@ def test_the_real_tar_binary_extracts_the_archive_to_the_right_places(repo_root,
     ("y", True), ("YES", True), ("", False), ("n", False), ("maybe", False)])
 def test_confirm_held_defaults_to_no(monkeypatch, capsys, answer, expected):
     monkeypatch.setattr("builtins.input", lambda prompt="": answer)
-    assert bg.confirm_held("sbx/s/\x1b[31mw", ".github/x") is expected
+    assert bg.confirm_held("sbx/s/\x1b[31mw", ".github/x", str) is expected
     assert "\x1b" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("last, approved", [("y", True), ("", False)])
+def test_d_shows_the_diff_and_asks_again(monkeypatch, capsys, last, approved):
+    answers = iter(["d", last])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    assert bg.confirm_held("sbx/s/w", ".github/x", lambda: "+the diff") is approved
+    assert "+the diff" in capsys.readouterr().err
+
+
+def test_the_diff_is_paged_with_only_our_colours(monkeypatch):
+    ran = []
+    monkeypatch.setattr(bg.shutil, "which", lambda name: "/bin/less")
+    monkeypatch.setattr(bg.sys.stdout, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(bg.subprocess, "run",
+                        lambda argv, input: ran.append((argv, input)))
+    bg.show_diff("+a\n-b\n c")
+    assert ran == [(["/bin/less", "-R"],
+                    b"\033[32m+a\033[0m\n\033[31m-b\033[0m\n c")]
 
 
 def test_confirm_held_treats_eof_as_no(monkeypatch):
     def eof(prompt=""):
         raise EOFError
     monkeypatch.setattr("builtins.input", eof)
-    assert bg.confirm_held("sbx/s/w", ".github/x") is False
+    assert bg.confirm_held("sbx/s/w", ".github/x", str) is False
 
 
 # --- one landing pipeline (spec 06, problem 2) ------------------------------- #
