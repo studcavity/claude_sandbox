@@ -1,12 +1,14 @@
 """Stale-while-revalidate for cached images (plan 1c)."""
 import contextlib
 import datetime
+import hashlib
 import subprocess
 import types
 
 import pytest
 
 from claude_sandbox import cli as cs
+from claude_sandbox.backends import github as bg
 from claude_sandbox.github import gh
 from claude_sandbox import options
 from claude_sandbox import sandbox
@@ -242,6 +244,7 @@ def test_refresh_images_refreshes_base_then_deps(monkeypatch, make_args):
     monkeypatch.setattr(sandbox.Sandbox, "load_deps",
                         lambda self: setattr(self, "deps", DEPS))
     monkeypatch.setattr(sandbox.Sandbox, "choose_image", lambda self: "src")
+    monkeypatch.setattr(sandbox.Sandbox, "resolve_files", lambda self: [])
     monkeypatch.setattr(cs, "ensure_base_image",
                         lambda *a, **k: order.append(("base", k)) or "img")
     monkeypatch.setattr(cs, "ensure_deps_image",
@@ -264,3 +267,47 @@ def test_the_refresher_needs_no_repository():
     a = p.parse_args(["--refresh-images"])
     options.normalize_args(a)            # must not raise "a repository is required"
     assert a.refresh_images and a.hard_max_age == 30
+
+
+@pytest.mark.parametrize("approved, changed", [(True, False), (False, False),
+                                               (True, True)])
+def test_the_refresher_builds_the_image_the_launch_used(
+        monkeypatch, make_args, tmp_path, approved, changed):
+    """Downloads and approved host files are part of the image's identity. A
+    host file the launch didn't approve, or that the repo changed since, is
+    left out."""
+    secret = tmp_path / "key"
+    secret.write_bytes(b"k")
+    sha = hashlib.sha256(b"k").hexdigest()
+    repo = {
+        "claude_sandbox_deps.yaml":
+            "downloads:\n  - {name: cfg, dest: ~/cfg, "
+            f"url: 'https://x.test/c', sha256: {sha}}}\n",
+        "claude_sandbox_host.yaml":
+            f"files:\n  - {{name: key, dest: ~/key, host_path: '{secret}', "
+            f"sha256: {sha}}}\n",
+    }
+    monkeypatch.setattr(bg.GitHubBackend, "read_file",
+                        lambda self, path: repo[path].encode())
+    launch = sandbox.Sandbox(make_args(repo="o/r", allow_files=approved))
+    launch.load_deps()
+    launch.resolve_files()
+    argv = cs.refresh_argv(launch.args, "py", "s")
+    if changed:                         # after the approval
+        repo["claude_sandbox_host.yaml"] = \
+            repo["claude_sandbox_host.yaml"].replace("~/key", "~/other")
+    refresher = options.build_parser().parse_args(argv[2:])
+    options.normalize_args(refresher)
+    built = []
+    monkeypatch.setattr(cs, "ensure_base_image", lambda *a, **k: "base")
+    monkeypatch.setattr(cs, "ensure_deps_image",
+                        lambda cli, base, deps, *a, **k: built.append(deps))
+
+    assert cs.refresh_images(refresher) == 0
+
+    dests = [f["dest"] for f in built[0]["files"]]
+    assert dests == (["~/cfg", "~/key"] if approved and not changed
+                     else ["~/cfg"])
+    if not changed:
+        assert (container_deps.cache_key(built[0])
+                == container_deps.cache_key(launch.deps))
