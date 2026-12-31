@@ -30,7 +30,7 @@ jobs:
     # passing to a required check, so skipping forks would wave them
     # through. Running is safe: the checker comes from the base, the PR's
     # commits are only data, and fork PRs get a read-only token, no secrets.
-    runs-on: ubuntu-latest
+    runs-on: claude-sandbox
     steps:
       # The checker comes from the PR's BASE (main), never from the PR: a
       # branch can't weaken the rules it is judged by. Its own commits are
