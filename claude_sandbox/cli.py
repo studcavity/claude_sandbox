@@ -1,6 +1,7 @@
 """cli.py - the launcher's entry: `main()` and the launch sequence.
 
 Options and defaults are in args.py; the per-container lifecycle is sandbox.py."""
+import argparse
 import os
 import subprocess
 import signal
@@ -99,19 +100,19 @@ def open_store(parser, args):
     what the command line left at its default, and the flags in force are
     saved back (see repo_config). Nothing happens without a repo, or with
     --no-saved-config."""
+    args.store = None
     key = repo_config.key_of(args)
-    if not key or args.no_saved_config or args.refresh_images \
-            or args.land_all:
-        args.store = None
+    if not key or args.no_saved_config:
+        return
+    if args.forget_config:          # first: the store may be unreadable
+        repo_config.forget(key)
+        log(f"forgot everything saved for {key}")
+    if args.refresh_images or args.land_all:
         return
     store = repo_config.Store(key)
-    if args.forget_config:
-        store.forget()
-        log(f"forgot everything saved for {key}")
     flags = repo_config.apply_saved(parser, args, store.flags())
     if flags != store.flags():
         store.remember_flags(flags)
-        store.save()
         log(f"saved flags for {key}: {flags} ({store.path})")
     elif flags:
         log(f"using saved flags for {key}: {flags}")
@@ -129,7 +130,7 @@ def main(argv=None):
         p.error(f"--claude-md: no such file: {args.claude_md}")
     try:
         open_store(p, args)
-    except ValueError as e:
+    except (ValueError, argparse.ArgumentTypeError, OSError) as e:
         p.error(str(e))
 
     timings = None

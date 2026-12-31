@@ -42,6 +42,9 @@ remembered: the held-PR, resume and update prompts, which are about one event.
 
 ## Control
 - `--no-saved-config`: ignore the store for this launch and write nothing.
-- `--forget-config`: delete the repo's store (flags, answers, files), then launch.
+- `--forget-config`: delete the repo's store (flags, answers, files), then
+  launch. It works on a corrupt store too.
 - To change one answer, edit `config.json`. A corrupt file stops the launch
   rather than silently resetting.
+- Sessions of one repo can run at once: each save takes a lock and merges
+  with what is on disk.

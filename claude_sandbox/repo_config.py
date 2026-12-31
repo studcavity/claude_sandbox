@@ -12,11 +12,13 @@ paths and mode, a file's hash, ...), so a repo that changes its request is asked
 again. `--forget-config` deletes the directory; `--no-saved-config` ignores it.
 """
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import re
 import shutil
+import tempfile
 
 ROOT = os.path.join(
     os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
@@ -47,10 +49,23 @@ def key_of(args):
     return getattr(args, "repo", None) or getattr(args, "local", None) or None
 
 
+def store_dir(key, root=None):
+    return os.path.join(root or ROOT, store_name(key))
+
+
+def forget(key, root=None):
+    """Delete a repo's whole store, deps/host files included. Not a Store
+    method: a corrupt config.json must not stop it being deleted."""
+    try:
+        shutil.rmtree(store_dir(key, root))
+    except FileNotFoundError:
+        pass
+
+
 class Store:
     def __init__(self, key, root=None):
         self.key = key
-        self.dir = os.path.join(root or ROOT, store_name(key))
+        self.dir = store_dir(key, root)
         self.path = os.path.join(self.dir, "config.json")
         self.data = self._load()
 
@@ -70,18 +85,21 @@ class Store:
                 d[k] = {}
         return d
 
-    def save(self):
+    def _update(self, section, change):
+        """Replace one section with `change(its value on disk)`. Read and
+        write happen under a lock, so sessions running at once don't drop each
+        other's saves."""
         os.makedirs(self.dir, mode=0o700, exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2, sort_keys=True)
-            f.write("\n")
-        os.replace(tmp, self.path)
-
-    def forget(self):
-        """Delete the whole store, including any deps/host files in it."""
-        shutil.rmtree(self.dir, ignore_errors=True)
-        self.data = {"flags": {}, "answers": {}}
+        with open(os.path.join(self.dir, "lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            data = self._load()
+            data[section] = change(data[section])
+            fd, tmp = tempfile.mkstemp(dir=self.dir, suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, sort_keys=True)
+                f.write("\n")
+            os.replace(tmp, self.path)
+            self.data = data
 
     # -- files that stand in for the repo's own ---------------------------------
     def read_file(self, name):
@@ -96,7 +114,7 @@ class Store:
         return {k: v for k, v in self.data["flags"].items() if k in SAVED_FLAGS}
 
     def remember_flags(self, flags):
-        self.data["flags"] = dict(flags)
+        self._update("flags", lambda _: dict(flags))
 
     # -- prompt answers -------------------------------------------------------------
     def remembered(self, key):
@@ -104,8 +122,7 @@ class Store:
         return v if isinstance(v, bool) else None
 
     def remember(self, key, answer):
-        self.data["answers"][key] = bool(answer)
-        self.save()
+        self._update("answers", lambda old: {**old, key: bool(answer)})
 
     def ask(self, key, ask, *a):
         """`ask(*a)`'s answer, unless one is remembered for `key`."""
